@@ -1,0 +1,1164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GeoTrack — Area Measurement</title>
+  <meta name="description" content="Track your movement, form a path, and calculate the area covered." />
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@300;400;600;700&family=Barlow:wght@300;400&display=swap" rel="stylesheet" />
+
+  <!-- ============================================================
+       styles.css — embedded for single-file delivery
+       ============================================================ -->
+  <style>
+    /* ── CSS Variables ─────────────────────────────────────── */
+    :root {
+      --bg-dark:      #0a0d12;
+      --bg-panel:     rgba(10, 13, 18, 0.92);
+      --bg-card:      rgba(18, 22, 30, 0.95);
+      --border:       rgba(0, 255, 128, 0.18);
+      --border-hover: rgba(0, 255, 128, 0.45);
+      --accent:       #00ff80;
+      --accent-dim:   rgba(0, 255, 128, 0.15);
+      --accent-warn:  #ffb700;
+      --accent-stop:  #ff4d6d;
+      --text-primary: #e8f0e8;
+      --text-muted:   #6b7f6b;
+      --text-data:    #00ff80;
+      --font-mono:    'Share Tech Mono', monospace;
+      --font-ui:      'Barlow Condensed', sans-serif;
+      --font-body:    'Barlow', sans-serif;
+      --radius:       8px;
+      --shadow:       0 4px 32px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--border);
+      --transition:   0.2s ease;
+    }
+
+    /* ── Reset ─────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-ui);
+      background: var(--bg-dark);
+      color: var(--text-primary);
+    }
+
+    /* ── Map Container ──────────────────────────────────────── */
+    #map {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background: #0d1117;
+    }
+
+    /* Custom Leaflet tile filter for dark mode */
+    .leaflet-tile {
+      filter: brightness(0.55) saturate(0.6) hue-rotate(140deg) contrast(1.1);
+    }
+    .leaflet-control-attribution {
+      background: rgba(0,0,0,0.6) !important;
+      color: var(--text-muted) !important;
+      font-size: 10px;
+    }
+    .leaflet-control-attribution a { color: var(--text-muted) !important; }
+    .leaflet-control-zoom a {
+      background: var(--bg-card) !important;
+      color: var(--accent) !important;
+      border-color: var(--border) !important;
+      font-weight: 700;
+    }
+    .leaflet-control-zoom a:hover {
+      background: var(--accent-dim) !important;
+    }
+
+    /* ── Scan line overlay for atmosphere ───────────────────── */
+    #scan-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 3px,
+        rgba(0, 255, 128, 0.012) 3px,
+        rgba(0, 255, 128, 0.012) 4px
+      );
+    }
+
+    /* ── Header Bar ─────────────────────────────────────────── */
+    #header {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 20px;
+      background: var(--bg-panel);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .logo-icon {
+      width: 28px; height: 28px;
+      border: 2px solid var(--accent);
+      border-radius: 50%;
+      position: relative;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .logo-icon::before {
+      content: '';
+      width: 8px; height: 8px;
+      background: var(--accent);
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.4; transform: scale(0.7); }
+    }
+    .logo-text {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      letter-spacing: 0.12em;
+      color: var(--accent);
+    }
+    .logo-sub {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+    }
+    .header-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      transition: all var(--transition);
+    }
+    .status-dot.active {
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+      animation: blink 1s infinite;
+    }
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.3; }
+    }
+    .status-dot.closed {
+      background: var(--accent-warn);
+      box-shadow: 0 0 8px var(--accent-warn);
+      animation: none;
+    }
+
+    /* ── Control Panel ──────────────────────────────────────── */
+    #controls {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      width: min(400px, calc(100vw - 32px));
+    }
+
+    /* Info Cards Row */
+    #info-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+      width: 100%;
+    }
+    .info-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      text-align: center;
+      backdrop-filter: blur(16px);
+      transition: border-color var(--transition);
+    }
+    .info-card:hover { border-color: var(--border-hover); }
+    .info-label {
+      font-size: 9px;
+      letter-spacing: 0.18em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .info-value {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--text-data);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .info-value.warn { color: var(--accent-warn); }
+
+    /* Coords Row */
+    #coords-row {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 8px 14px;
+      backdrop-filter: blur(16px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .coords-label {
+      font-size: 9px;
+      letter-spacing: 0.18em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
+    #coords-value {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-data);
+      text-align: right;
+    }
+
+    /* Button Row */
+    #btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 1fr;
+      gap: 8px;
+      width: 100%;
+    }
+    .ctrl-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 12px 8px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all var(--transition);
+      backdrop-filter: blur(16px);
+      position: relative;
+      overflow: hidden;
+    }
+    .ctrl-btn::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      background: var(--accent-dim);
+      transition: opacity var(--transition);
+    }
+    .ctrl-btn:hover:not(:disabled)::before { opacity: 1; }
+    .ctrl-btn:hover:not(:disabled) { border-color: var(--border-hover); }
+    .ctrl-btn:active:not(:disabled) { transform: scale(0.97); }
+    .ctrl-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .ctrl-btn .btn-icon {
+      font-size: 18px;
+      line-height: 1;
+    }
+
+    #btn-start { border-color: rgba(0,255,128,0.35); color: var(--accent); }
+    #btn-start:hover:not(:disabled) { border-color: var(--accent); }
+    #btn-stop  { border-color: rgba(255,77,109,0.35); color: var(--accent-stop); }
+    #btn-stop:hover:not(:disabled)  { border-color: var(--accent-stop); }
+    #btn-undo  { border-color: rgba(255,183,0,0.3);  color: var(--accent-warn); }
+    #btn-undo:hover:not(:disabled)  { border-color: var(--accent-warn); }
+    #btn-reset { }
+    #btn-export{ }
+
+    /* Area result card */
+    #area-result {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1px solid rgba(0,255,128,0.35);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      backdrop-filter: blur(16px);
+      display: none;
+      animation: slideUp 0.4s ease;
+    }
+    #area-result.visible { display: block; }
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .area-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .area-title {
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    .area-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+    .area-item { text-align: center; }
+    .area-value {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      color: var(--accent);
+      display: block;
+    }
+    .area-unit {
+      font-size: 9px;
+      color: var(--text-muted);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    /* ── Toast Notification ─────────────────────────────────── */
+    #toast {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-12px);
+      z-index: 20;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 8px 18px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-primary);
+      pointer-events: none;
+      opacity: 0;
+      transition: all 0.3s ease;
+      white-space: nowrap;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    #toast.success { border-color: var(--accent); color: var(--accent); }
+    #toast.warn    { border-color: var(--accent-warn); color: var(--accent-warn); }
+    #toast.error   { border-color: var(--accent-stop); color: var(--accent-stop); }
+
+    /* ── Permission Overlay ─────────────────────────────────── */
+    #permission-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(5, 8, 12, 0.94);
+      backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      padding: 32px;
+      text-align: center;
+    }
+    #permission-overlay.hidden { display: none; }
+    .perm-icon { font-size: 48px; }
+    .perm-title {
+      font-family: var(--font-mono);
+      font-size: 18px;
+      color: var(--accent);
+      letter-spacing: 0.1em;
+    }
+    .perm-desc {
+      font-family: var(--font-body);
+      font-size: 14px;
+      color: var(--text-muted);
+      max-width: 320px;
+      line-height: 1.6;
+    }
+    #btn-grant {
+      padding: 12px 32px;
+      background: var(--accent-dim);
+      border: 1px solid var(--accent);
+      border-radius: var(--radius);
+      color: var(--accent);
+      font-family: var(--font-ui);
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all var(--transition);
+    }
+    #btn-grant:hover {
+      background: rgba(0,255,128,0.25);
+    }
+    #btn-grant-skip {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-family: var(--font-body);
+      font-size: 12px;
+      cursor: pointer;
+      text-decoration: underline;
+      padding: 4px;
+    }
+
+    /* ── Custom Markers ─────────────────────────────────────── */
+    .marker-start-wrapper {
+      display: flex; align-items: center; justify-content: center;
+    }
+    .marker-live-wrapper {
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    /* ── Responsive ─────────────────────────────────────────── */
+    @media (max-width: 400px) {
+      #info-row { grid-template-columns: 1fr 1fr 1fr; }
+      .info-value { font-size: 11px; }
+      #btn-row { grid-template-columns: 1fr 1fr; }
+      .area-grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Scan line atmosphere -->
+<div id="scan-overlay" aria-hidden="true"></div>
+
+<!-- Map -->
+<div id="map" role="application" aria-label="Geospatial tracking map"></div>
+
+<!-- Permission overlay -->
+<div id="permission-overlay" role="dialog" aria-labelledby="perm-title" aria-describedby="perm-desc">
+  <div class="perm-icon" aria-hidden="true">📡</div>
+  <div class="perm-title" id="perm-title">LOCATION ACCESS</div>
+  <div class="perm-desc" id="perm-desc">
+    GeoTrack needs your location to track movement, draw your path, and calculate the area you've covered. Your data never leaves your device.
+  </div>
+  <button id="btn-grant" aria-label="Grant location permission">Enable Location</button>
+  <button id="btn-grant-skip" aria-label="Skip location and use default">Use Default Location</button>
+</div>
+
+<!-- Header -->
+<header id="header" role="banner">
+  <div class="header-logo">
+    <div class="logo-icon" aria-hidden="true"></div>
+    <div>
+      <div class="logo-text">GEOTRACK</div>
+      <div class="logo-sub">Area Measurement</div>
+    </div>
+  </div>
+  <div class="header-status" aria-live="polite" aria-atomic="true">
+    <div class="status-dot" id="status-dot" aria-hidden="true"></div>
+    <span id="status-text" style="font-family:var(--font-mono);font-size:11px;letter-spacing:0.1em;">IDLE</span>
+  </div>
+</header>
+
+<!-- Controls -->
+<section id="controls" aria-label="Tracking controls">
+
+  <!-- Real-time info cards -->
+  <div id="info-row" role="group" aria-label="Live metrics">
+    <div class="info-card" aria-label="Points recorded">
+      <div class="info-label">Points</div>
+      <div class="info-value" id="info-points">0</div>
+    </div>
+    <div class="info-card" aria-label="Distance traveled">
+      <div class="info-label">Distance</div>
+      <div class="info-value" id="info-distance">0 m</div>
+    </div>
+    <div class="info-card" aria-label="Estimated time">
+      <div class="info-label">Est. Time</div>
+      <div class="info-value" id="info-time">—</div>
+    </div>
+  </div>
+
+  <!-- Coordinates -->
+  <div id="coords-row" aria-label="Current coordinates">
+    <span class="coords-label">COORDS</span>
+    <span id="coords-value" aria-live="polite">Waiting for GPS…</span>
+  </div>
+
+  <!-- Area Result (shown when polygon closes) -->
+  <div id="area-result" role="region" aria-label="Area calculation result">
+    <div class="area-header">
+      <div class="area-title">◈ Area Calculated</div>
+    </div>
+    <div class="area-grid">
+      <div class="area-item">
+        <span class="area-value" id="area-sqm">—</span>
+        <span class="area-unit">sq meters</span>
+      </div>
+      <div class="area-item">
+        <span class="area-value" id="area-ha">—</span>
+        <span class="area-unit">hectares</span>
+      </div>
+      <div class="area-item">
+        <span class="area-value" id="area-sqkm">—</span>
+        <span class="area-unit">sq km</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Action Buttons -->
+  <div id="btn-row" role="group" aria-label="Tracking actions">
+    <button class="ctrl-btn" id="btn-start" aria-label="Start tracking">
+      <span class="btn-icon" aria-hidden="true">▶</span>
+      Start
+    </button>
+    <button class="ctrl-btn" id="btn-stop" aria-label="Stop tracking" disabled>
+      <span class="btn-icon" aria-hidden="true">■</span>
+      Stop
+    </button>
+    <button class="ctrl-btn" id="btn-undo" aria-label="Undo last point" disabled>
+      <span class="btn-icon" aria-hidden="true">↩</span>
+      Undo
+    </button>
+    <button class="ctrl-btn" id="btn-reset" aria-label="Reset all">
+      <span class="btn-icon" aria-hidden="true">⟳</span>
+      Reset
+    </button>
+  </div>
+
+  <!-- Export (bonus feature) -->
+  <button class="ctrl-btn" id="btn-export" style="width:100%;flex-direction:row;gap:8px;" aria-label="Export path as GeoJSON" disabled>
+    <span aria-hidden="true">⬇</span> Export GeoJSON
+  </button>
+
+</section>
+
+<!-- Toast Notification -->
+<div id="toast" role="status" aria-live="assertive"></div>
+
+<!-- ============================================================
+     Leaflet JS
+     ============================================================ -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
+<!-- ============================================================
+     Turf.js for area calculation
+     ============================================================ -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Turf.js/6.5.0/turf.min.js"></script>
+
+<!-- ============================================================
+     app.js — embedded for single-file delivery
+     Production: split into map.js | tracker.js | ui.js
+     ============================================================ -->
+<script>
+/* ============================================================
+ * app.js — GeoTrack Geospatial Measurement App
+ * Architecture: IIFE with internal modules
+ * map.js     → MAP namespace
+ * tracker.js → TRACKER namespace
+ * ui.js      → UI namespace
+ * ============================================================ */
+(function GeoTrackApp() {
+  'use strict';
+
+  /* ──────────────────────────────────────────────────────────
+   * CONSTANTS
+   * ──────────────────────────────────────────────────────── */
+  const CONFIG = {
+    DEFAULT_LAT:        28.6139,   // New Delhi fallback
+    DEFAULT_LNG:        77.2090,
+    DEFAULT_ZOOM:       16,
+    LOOP_THRESHOLD_M:   10,        // metres to detect loop closure
+    MIN_POINT_SPACING:  2,         // metres — ignore duplicate/jitter points
+    GPS_THROTTLE_MS:    1500,      // minimum ms between GPS updates
+    WALK_SPEED_MPS:     1.4,       // assumed walking speed m/s for time estimate
+    PATH_COLOR:         '#00ff80',
+    POLYGON_FILL:       'rgba(0,255,128,0.12)',
+    POLYGON_STROKE:     '#00ff80',
+  };
+
+  /* ──────────────────────────────────────────────────────────
+   * STATE (tracker.js domain)
+   * ──────────────────────────────────────────────────────── */
+  const STATE = {
+    isTracking:        false,
+    pathCoords:        [],        // [[lng, lat], …]
+    startPoint:        null,      // [lng, lat]
+    isClosed:          false,
+    watchId:           null,
+    lastUpdateTime:    0,
+    totalDistance:     0,
+    sessionHistory:    [],        // for localStorage bonus
+  };
+
+  /* ──────────────────────────────────────────────────────────
+   * MAP MODULE (map.js)
+   * ──────────────────────────────────────────────────────── */
+  const MAP = (() => {
+    let map, polyline, polygon, startMarker, liveMarker;
+
+    // Custom SVG marker factory
+    function makeIcon(color, size = 14) {
+      return L.divIcon({
+        className: '',
+        html: `<svg width="${size*2}" height="${size*2}" viewBox="0 0 ${size*2} ${size*2}" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="${size}" cy="${size}" r="${size-2}" fill="${color}" opacity="0.3"/>
+          <circle cx="${size}" cy="${size}" r="${size/2}" fill="${color}"/>
+        </svg>`,
+        iconSize:   [size*2, size*2],
+        iconAnchor: [size, size],
+      });
+    }
+
+    function makeStartIcon() {
+      return L.divIcon({
+        className: '',
+        html: `<svg width="28" height="28" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="14" cy="14" r="12" fill="none" stroke="#00ff80" stroke-width="2" stroke-dasharray="4 2"/>
+          <circle cx="14" cy="14" r="5" fill="#00ff80"/>
+        </svg>`,
+        iconSize:   [28, 28],
+        iconAnchor: [14, 14],
+      });
+    }
+
+    function init(lat, lng) {
+      map = L.map('map', {
+        center: [lat, lng],
+        zoom:   CONFIG.DEFAULT_ZOOM,
+        zoomControl: true,
+      });
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        maxZoom: 19,
+      }).addTo(map);
+
+      return map;
+    }
+
+    function drawPath(leafletCoords) {
+      if (polyline) map.removeLayer(polyline);
+      if (leafletCoords.length < 2) return;
+      polyline = L.polyline(leafletCoords, {
+        color:  CONFIG.PATH_COLOR,
+        weight: 3,
+        opacity: 0.9,
+        lineJoin: 'round',
+        lineCap: 'round',
+      }).addTo(map);
+    }
+
+    function drawPolygon(leafletCoords) {
+      if (polygon) map.removeLayer(polygon);
+      polygon = L.polygon(leafletCoords, {
+        color:       CONFIG.POLYGON_STROKE,
+        weight:      2,
+        opacity:     0.9,
+        fillColor:   '#00ff80',
+        fillOpacity: 0.12,
+        lineJoin:    'round',
+      }).addTo(map);
+    }
+
+    function placeStartMarker(lat, lng) {
+      if (startMarker) map.removeLayer(startMarker);
+      startMarker = L.marker([lat, lng], {
+        icon: makeStartIcon(),
+        title: 'Start Point',
+        zIndexOffset: 100,
+      }).addTo(map);
+      startMarker.bindTooltip('Start', { permanent: false, className: 'leaflet-tooltip' });
+    }
+
+    function updateLiveMarker(lat, lng) {
+      const pos = [lat, lng];
+      if (!liveMarker) {
+        liveMarker = L.marker(pos, {
+          icon: makeIcon('#ffffff', 8),
+          title: 'Current Position',
+          zIndexOffset: 200,
+        }).addTo(map);
+      } else {
+        liveMarker.setLatLng(pos);
+      }
+    }
+
+    function panTo(lat, lng) {
+      map.panTo([lat, lng], { animate: true, duration: 0.6 });
+    }
+
+    function clearLayers() {
+      if (polyline)    { map.removeLayer(polyline);    polyline    = null; }
+      if (polygon)     { map.removeLayer(polygon);     polygon     = null; }
+      if (startMarker) { map.removeLayer(startMarker); startMarker = null; }
+      if (liveMarker)  { map.removeLayer(liveMarker);  liveMarker  = null; }
+    }
+
+    function fitPath(leafletCoords) {
+      if (leafletCoords.length > 1) {
+        map.fitBounds(L.latLngBounds(leafletCoords), { padding: [48, 48] });
+      }
+    }
+
+    return { init, drawPath, drawPolygon, placeStartMarker, updateLiveMarker, panTo, clearLayers, fitPath };
+  })();
+
+  /* ──────────────────────────────────────────────────────────
+   * UI MODULE (ui.js)
+   * ──────────────────────────────────────────────────────── */
+  const UI = (() => {
+    const els = {
+      points:       document.getElementById('info-points'),
+      distance:     document.getElementById('info-distance'),
+      estTime:      document.getElementById('info-time'),
+      coords:       document.getElementById('coords-value'),
+      statusDot:    document.getElementById('status-dot'),
+      statusText:   document.getElementById('status-text'),
+      areaResult:   document.getElementById('area-result'),
+      areaSqm:      document.getElementById('area-sqm'),
+      areaHa:       document.getElementById('area-ha'),
+      areaSqkm:     document.getElementById('area-sqkm'),
+      toast:        document.getElementById('toast'),
+      btnStart:     document.getElementById('btn-start'),
+      btnStop:      document.getElementById('btn-stop'),
+      btnUndo:      document.getElementById('btn-undo'),
+      btnReset:     document.getElementById('btn-reset'),
+      btnExport:    document.getElementById('btn-export'),
+      permOverlay:  document.getElementById('permission-overlay'),
+    };
+
+    let toastTimer = null;
+
+    function updateMetrics(points, distanceM, lat, lng) {
+      els.points.textContent = points;
+
+      if (distanceM < 1000) {
+        els.distance.textContent = `${distanceM.toFixed(0)} m`;
+      } else {
+        els.distance.textContent = `${(distanceM / 1000).toFixed(2)} km`;
+      }
+
+      // Estimated walking time
+      if (distanceM > 0) {
+        const secs = distanceM / CONFIG.WALK_SPEED_MPS;
+        if (secs < 60) {
+          els.estTime.textContent = `${Math.ceil(secs)}s`;
+        } else {
+          els.estTime.textContent = `${Math.ceil(secs / 60)} min`;
+        }
+      } else {
+        els.estTime.textContent = '—';
+      }
+
+      if (lat !== undefined && lng !== undefined) {
+        els.coords.textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+      }
+    }
+
+    function showArea(sqm) {
+      els.areaSqm.textContent  = sqm >= 1000 ? (sqm).toLocaleString('en-IN', {maximumFractionDigits: 0}) : sqm.toFixed(1);
+      els.areaHa.textContent   = (sqm / 10000).toFixed(4);
+      els.areaSqkm.textContent = (sqm / 1_000_000).toFixed(6);
+      els.areaResult.classList.add('visible');
+    }
+
+    function hideArea() {
+      els.areaResult.classList.remove('visible');
+    }
+
+    function setStatus(mode) {
+      const dot  = els.statusDot;
+      const text = els.statusText;
+      dot.className = 'status-dot';
+      switch (mode) {
+        case 'tracking': dot.classList.add('active'); text.textContent = 'TRACKING'; break;
+        case 'closed':   dot.classList.add('closed'); text.textContent = 'CLOSED';   break;
+        case 'idle':     text.textContent = 'IDLE';                                  break;
+        case 'stopped':  text.textContent = 'STOPPED';                               break;
+        case 'error':    text.textContent = 'GPS ERROR';                             break;
+      }
+    }
+
+    function setButtons(tracking) {
+      els.btnStart.disabled  = tracking;
+      els.btnStop.disabled   = !tracking;
+      els.btnUndo.disabled   = (STATE.pathCoords.length === 0);
+      els.btnExport.disabled = (STATE.pathCoords.length < 3);
+    }
+
+    function toast(msg, type = 'info', duration = 2800) {
+      clearTimeout(toastTimer);
+      els.toast.textContent = msg;
+      els.toast.className   = `show ${type}`;
+      toastTimer = setTimeout(() => { els.toast.className = ''; }, duration);
+    }
+
+    function hidePermissionOverlay() {
+      els.permOverlay.classList.add('hidden');
+    }
+
+    return { updateMetrics, showArea, hideArea, setStatus, setButtons, toast, hidePermissionOverlay, els };
+  })();
+
+  /* ──────────────────────────────────────────────────────────
+   * TRACKER MODULE (tracker.js)
+   * ──────────────────────────────────────────────────────── */
+  const TRACKER = (() => {
+
+    // Haversine formula — returns distance in metres
+    function haversine(lat1, lng1, lat2, lng2) {
+      const R = 6371000;
+      const φ1 = lat1 * Math.PI / 180;
+      const φ2 = lat2 * Math.PI / 180;
+      const Δφ = (lat2 - lat1) * Math.PI / 180;
+      const Δλ = (lng2 - lng1) * Math.PI / 180;
+      const a = Math.sin(Δφ/2)**2 + Math.cos(φ1)*Math.cos(φ2)*Math.sin(Δλ/2)**2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    }
+
+    // Convert our [lng, lat] array to Leaflet [lat, lng] array
+    function toLeaflet(coords) {
+      return coords.map(([lng, lat]) => [lat, lng]);
+    }
+
+    function onPositionUpdate(position) {
+      const now = Date.now();
+      if (now - STATE.lastUpdateTime < CONFIG.GPS_THROTTLE_MS) return;
+      STATE.lastUpdateTime = now;
+
+      const lat = position.coords.latitude;
+      const lng = position.coords.longitude;
+
+      // Update live marker always
+      MAP.updateLiveMarker(lat, lng);
+      UI.updateMetrics(STATE.pathCoords.length, STATE.totalDistance, lat, lng);
+
+      if (!STATE.isTracking) return;
+      if (STATE.isClosed) return;
+
+      const newPoint = [lng, lat];
+
+      // Filter jitter / duplicate points
+      if (STATE.pathCoords.length > 0) {
+        const last = STATE.pathCoords[STATE.pathCoords.length - 1];
+        const dist = haversine(last[1], last[0], lat, lng);
+        if (dist < CONFIG.MIN_POINT_SPACING) return;
+        STATE.totalDistance += dist;
+      }
+
+      STATE.pathCoords.push(newPoint);
+      const leafletCoords = toLeaflet(STATE.pathCoords);
+
+      // Place start marker on first point
+      if (STATE.pathCoords.length === 1) {
+        STATE.startPoint = newPoint;
+        MAP.placeStartMarker(lat, lng);
+      }
+
+      MAP.drawPath(leafletCoords);
+      MAP.panTo(lat, lng);
+      UI.updateMetrics(STATE.pathCoords.length, STATE.totalDistance, lat, lng);
+      UI.els.btnUndo.disabled = false;
+
+      // Loop detection: check distance from current to start
+      if (STATE.pathCoords.length >= 5 && STATE.startPoint) {
+        const distToStart = haversine(
+          STATE.startPoint[1], STATE.startPoint[0],
+          lat, lng
+        );
+        if (distToStart <= CONFIG.LOOP_THRESHOLD_M) {
+          closePath();
+        }
+      }
+    }
+
+    function onPositionError(err) {
+      let msg;
+      switch (err.code) {
+        case err.PERMISSION_DENIED:    msg = 'Location permission denied.';  break;
+        case err.POSITION_UNAVAILABLE: msg = 'GPS signal unavailable.';       break;
+        case err.TIMEOUT:              msg = 'GPS request timed out.';        break;
+        default:                       msg = 'Unknown GPS error.';
+      }
+      UI.toast(`⚠ ${msg}`, 'error', 4000);
+      UI.setStatus('error');
+    }
+
+    function start() {
+      if (STATE.isTracking) return;
+      if (!navigator.geolocation) {
+        UI.toast('⚠ Geolocation not supported by this browser.', 'error');
+        return;
+      }
+      STATE.isTracking = true;
+      STATE.isClosed   = false;
+      UI.setStatus('tracking');
+      UI.setButtons(true);
+      UI.toast('▶ Tracking started — move to record path', 'success');
+
+      STATE.watchId = navigator.geolocation.watchPosition(
+        onPositionUpdate,
+        onPositionError,
+        {
+          enableHighAccuracy: true,
+          timeout:            15000,
+          maximumAge:         0,
+        }
+      );
+    }
+
+    function stop() {
+      if (!STATE.isTracking) return;
+      STATE.isTracking = false;
+      if (STATE.watchId !== null) {
+        navigator.geolocation.clearWatch(STATE.watchId);
+        STATE.watchId = null;
+      }
+
+      // If we have enough points, compute area even if loop wasn't auto-detected
+      if (STATE.pathCoords.length >= 3 && !STATE.isClosed) {
+        closePath(true);
+      }
+
+      UI.setStatus('stopped');
+      UI.setButtons(false);
+      UI.toast('■ Tracking stopped', 'warn');
+
+      if (STATE.pathCoords.length >= 3) {
+        MAP.fitPath(toLeaflet(STATE.pathCoords));
+      }
+
+      // Save session to localStorage (bonus)
+      saveSession();
+    }
+
+    function closePath(manual = false) {
+      if (STATE.isClosed || STATE.pathCoords.length < 3) return;
+      STATE.isClosed = true;
+
+      // Close polygon: first point = last point
+      const closedCoords = [...STATE.pathCoords, STATE.pathCoords[0]];
+      const leafletCoords = toLeaflet(closedCoords);
+
+      MAP.drawPolygon(toLeaflet(STATE.pathCoords));
+
+      // Calculate area with Turf.js
+      try {
+        const geojsonPolygon = turf.polygon([closedCoords]);
+        const areaSqm = turf.area(geojsonPolygon);
+        UI.showArea(areaSqm);
+        UI.setStatus('closed');
+        UI.toast(
+          manual
+            ? `◈ Area calculated: ${areaSqm.toFixed(1)} m²`
+            : `◈ Loop detected! Area: ${areaSqm.toFixed(1)} m²`,
+          'success',
+          4000
+        );
+        UI.els.btnExport.disabled = false;
+      } catch (e) {
+        UI.toast('⚠ Could not calculate area — path too small.', 'warn');
+      }
+    }
+
+    function undoLast() {
+      if (STATE.pathCoords.length === 0) return;
+      STATE.pathCoords.pop();
+
+      if (STATE.pathCoords.length > 0) {
+        const last = STATE.pathCoords[STATE.pathCoords.length - 1];
+        // Recompute distance from scratch (simple approach)
+        STATE.totalDistance = 0;
+        for (let i = 1; i < STATE.pathCoords.length; i++) {
+          const a = STATE.pathCoords[i-1], b = STATE.pathCoords[i];
+          STATE.totalDistance += haversine(a[1], a[0], b[1], b[0]);
+        }
+        MAP.drawPath(toLeaflet(STATE.pathCoords));
+        UI.updateMetrics(STATE.pathCoords.length, STATE.totalDistance);
+      } else {
+        MAP.clearLayers();
+        STATE.startPoint = null;
+        STATE.totalDistance = 0;
+        UI.updateMetrics(0, 0);
+      }
+
+      UI.els.btnUndo.disabled = (STATE.pathCoords.length === 0);
+      UI.toast('↩ Last point removed', 'warn', 1800);
+    }
+
+    function reset() {
+      if (STATE.isTracking) {
+        if (STATE.watchId !== null) {
+          navigator.geolocation.clearWatch(STATE.watchId);
+          STATE.watchId = null;
+        }
+      }
+      STATE.isTracking    = false;
+      STATE.pathCoords    = [];
+      STATE.startPoint    = null;
+      STATE.isClosed      = false;
+      STATE.totalDistance = 0;
+      STATE.lastUpdateTime = 0;
+
+      MAP.clearLayers();
+      UI.hideArea();
+      UI.setStatus('idle');
+      UI.setButtons(false);
+      UI.updateMetrics(0, 0);
+      document.getElementById('coords-value').textContent = 'Waiting for GPS…';
+      UI.toast('⟳ Reset complete', 'info', 1800);
+    }
+
+    function exportGeoJSON() {
+      if (STATE.pathCoords.length < 3) {
+        UI.toast('⚠ Need at least 3 points to export', 'warn');
+        return;
+      }
+      const closed = [...STATE.pathCoords, STATE.pathCoords[0]];
+      const geojson = {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            geometry: {
+              type: 'LineString',
+              coordinates: STATE.pathCoords,
+            },
+            properties: {
+              distance_m: STATE.totalDistance.toFixed(2),
+              points:     STATE.pathCoords.length,
+              timestamp:  new Date().toISOString(),
+            },
+          },
+          STATE.isClosed ? {
+            type: 'Feature',
+            geometry: {
+              type: 'Polygon',
+              coordinates: [closed],
+            },
+            properties: {
+              area_sqm: STATE.isClosed
+                ? turf.area(turf.polygon([closed])).toFixed(2)
+                : null,
+            },
+          } : null,
+        ].filter(Boolean),
+      };
+
+      const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: 'application/geo+json' });
+      const url  = URL.createObjectURL(blob);
+      const a    = document.createElement('a');
+      a.href     = url;
+      a.download = `geotrack_${Date.now()}.geojson`;
+      a.click();
+      URL.revokeObjectURL(url);
+      UI.toast('⬇ GeoJSON exported', 'success');
+    }
+
+    // Bonus: save session to localStorage
+    function saveSession() {
+      if (STATE.pathCoords.length < 2) return;
+      try {
+        const sessions = JSON.parse(localStorage.getItem('geotrack_sessions') || '[]');
+        sessions.push({
+          date:       new Date().toISOString(),
+          coords:     STATE.pathCoords,
+          distance:   STATE.totalDistance,
+          closed:     STATE.isClosed,
+        });
+        // Keep only last 10 sessions
+        if (sessions.length > 10) sessions.splice(0, sessions.length - 10);
+        localStorage.setItem('geotrack_sessions', JSON.stringify(sessions));
+      } catch (_) { /* localStorage unavailable */ }
+    }
+
+    return { start, stop, reset, undoLast, exportGeoJSON, haversine, toLeaflet };
+  })();
+
+  /* ──────────────────────────────────────────────────────────
+   * APP BOOTSTRAP
+   * ──────────────────────────────────────────────────────── */
+  function initMap(lat, lng) {
+    MAP.init(lat, lng);
+    UI.hidePermissionOverlay();
+    UI.setStatus('idle');
+    UI.setButtons(false);
+
+    // Bind buttons
+    document.getElementById('btn-start').addEventListener('click', () => TRACKER.start());
+    document.getElementById('btn-stop').addEventListener('click',  () => TRACKER.stop());
+    document.getElementById('btn-undo').addEventListener('click',  () => TRACKER.undoLast());
+    document.getElementById('btn-reset').addEventListener('click', () => TRACKER.reset());
+    document.getElementById('btn-export').addEventListener('click',() => TRACKER.exportGeoJSON());
+  }
+
+  function requestLocation() {
+    if (!navigator.geolocation) {
+      initMap(CONFIG.DEFAULT_LAT, CONFIG.DEFAULT_LNG);
+      UI.toast('⚠ Geolocation not supported — using default location', 'warn');
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        initMap(pos.coords.latitude, pos.coords.longitude);
+        UI.toast('📡 Location acquired', 'success', 2000);
+      },
+      () => {
+        initMap(CONFIG.DEFAULT_LAT, CONFIG.DEFAULT_LNG);
+        UI.toast('📍 Using default location (New Delhi)', 'warn', 3000);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+    );
+  }
+
+  // Permission overlay buttons
+  document.getElementById('btn-grant').addEventListener('click', () => {
+    UI.hidePermissionOverlay();
+    requestLocation();
+  });
+  document.getElementById('btn-grant-skip').addEventListener('click', () => {
+    UI.hidePermissionOverlay();
+    initMap(CONFIG.DEFAULT_LAT, CONFIG.DEFAULT_LNG);
+    UI.toast('📍 Using default location (New Delhi)', 'warn', 3000);
+  });
+
+  // Show permission overlay first (except if permission already granted)
+  if (navigator.permissions) {
+    navigator.permissions.query({ name: 'geolocation' }).then(result => {
+      if (result.state === 'granted') {
+        document.getElementById('permission-overlay').classList.add('hidden');
+        requestLocation();
+      }
+      // else show overlay (already visible by default)
+    }).catch(() => {
+      // permissions API not available — show overlay
+    });
+  }
+
+})();
+</script>
+</body>
+</html>
