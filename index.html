@@ -3,928 +3,962 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>GeoTrack — Area Measurement</title>
-  <meta name="description" content="Track your movement, form a path, and calculate the area covered." />
+  <title>GeoTrack Pro — Ultra-Precision Measurement</title>
+  <meta name="description" content="Survey-grade GPS tracking with Kalman filtering, noise rejection, and geodesic area calculation." />
 
-  <!-- Leaflet CSS -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-  <!-- Google Fonts -->
-  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@300;400;600;700&family=Barlow:wght@300;400&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@300;400;600;700;900&family=Barlow:wght@300;400&display=swap" rel="stylesheet" />
 
-  <!-- ============================================================
-       styles.css — embedded for single-file delivery
-       ============================================================ -->
   <style>
-    /* ── CSS Variables ─────────────────────────────────────── */
-    :root {
-      --bg-dark:      #0a0d12;
-      --bg-panel:     rgba(10, 13, 18, 0.92);
-      --bg-card:      rgba(18, 22, 30, 0.95);
-      --border:       rgba(0, 255, 128, 0.18);
-      --border-hover: rgba(0, 255, 128, 0.45);
-      --accent:       #00ff80;
-      --accent-dim:   rgba(0, 255, 128, 0.15);
-      --accent-warn:  #ffb700;
-      --accent-stop:  #ff4d6d;
-      --text-primary: #e8f0e8;
-      --text-muted:   #6b7f6b;
-      --text-data:    #00ff80;
-      --font-mono:    'Share Tech Mono', monospace;
-      --font-ui:      'Barlow Condensed', sans-serif;
-      --font-body:    'Barlow', sans-serif;
-      --radius:       8px;
-      --shadow:       0 4px 32px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--border);
-      --transition:   0.2s ease;
-    }
+/* ═══════════════════════════════════════════════════════════════
+   styles.css  —  GeoTrack Pro
+   ═══════════════════════════════════════════════════════════════ */
+:root {
+  --bg:           #080b10;
+  --bg-panel:     rgba(8, 11, 16, 0.94);
+  --bg-card:      rgba(12, 17, 24, 0.96);
+  --border:       rgba(0, 210, 110, 0.16);
+  --border-hi:    rgba(0, 210, 110, 0.42);
+  --accent:       #00d26e;
+  --accent-bright:#00ff88;
+  --accent-dim:   rgba(0, 210, 110, 0.13);
+  --gold:         #f0b429;
+  --red:          #ff4d6d;
+  --blue:         #3b9eff;
+  --purple:       #a78bfa;
+  --text:         #ddeedd;
+  --muted:        #526652;
+  --font-mono:    'Share Tech Mono', monospace;
+  --font-ui:      'Barlow Condensed', sans-serif;
+  --font-body:    'Barlow', sans-serif;
+  --r:            8px;
+  --t:            0.18s ease;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--font-ui); }
 
-    /* ── Reset ─────────────────────────────────────────────── */
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body {
-      height: 100%;
-      overflow: hidden;
-      font-family: var(--font-ui);
-      background: var(--bg-dark);
-      color: var(--text-primary);
-    }
+/* ── Map ── */
+#map { position: fixed; inset: 0; z-index: 1; background: #0c1018; }
+.leaflet-tile { filter: brightness(0.52) saturate(0.55) hue-rotate(140deg) contrast(1.12); }
+.leaflet-control-attribution { background: rgba(0,0,0,0.55) !important; color: var(--muted) !important; font-size: 10px; }
+.leaflet-control-attribution a { color: var(--muted) !important; }
+.leaflet-control-zoom a { background: var(--bg-card) !important; color: var(--accent) !important; border-color: var(--border) !important; }
+.leaflet-control-zoom a:hover { background: var(--accent-dim) !important; }
+.leaflet-tooltip { background: var(--bg-card); border: 1px solid var(--border-hi); color: var(--accent); font-family: var(--font-mono); font-size: 11px; border-radius: 4px; box-shadow: none; }
+.leaflet-tooltip::before { display: none; }
 
-    /* ── Map Container ──────────────────────────────────────── */
-    #map {
-      position: fixed;
-      inset: 0;
-      z-index: 1;
-      background: #0d1117;
-    }
+/* ── Scan overlay ── */
+#scan { position: fixed; inset: 0; z-index: 2; pointer-events: none;
+  background: repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0,210,110,0.011) 3px, rgba(0,210,110,0.011) 4px); }
 
-    /* Custom Leaflet tile filter for dark mode */
-    .leaflet-tile {
-      filter: brightness(0.55) saturate(0.6) hue-rotate(140deg) contrast(1.1);
-    }
-    .leaflet-control-attribution {
-      background: rgba(0,0,0,0.6) !important;
-      color: var(--text-muted) !important;
-      font-size: 10px;
-    }
-    .leaflet-control-attribution a { color: var(--text-muted) !important; }
-    .leaflet-control-zoom a {
-      background: var(--bg-card) !important;
-      color: var(--accent) !important;
-      border-color: var(--border) !important;
-      font-weight: 700;
-    }
-    .leaflet-control-zoom a:hover {
-      background: var(--accent-dim) !important;
-    }
+/* ── Header ── */
+#header {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 16px;
+  background: var(--bg-panel); backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+}
+.hdr-left { display: flex; align-items: center; gap: 10px; }
+.logo-ring { width: 26px; height: 26px; border: 1.5px solid var(--accent); border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.logo-dot  { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.35;transform:scale(.65)} }
+.logo-name { font-family: var(--font-mono); font-size: 14px; color: var(--accent); letter-spacing: .13em; }
+.logo-ver  { font-family: var(--font-mono); font-size: 9px;  color: var(--muted); letter-spacing: .15em; text-transform: uppercase; }
+.hdr-right { display: flex; align-items: center; gap: 12px; }
 
-    /* ── Scan line overlay for atmosphere ───────────────────── */
-    #scan-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 2;
-      pointer-events: none;
-      background: repeating-linear-gradient(
-        0deg,
-        transparent,
-        transparent 3px,
-        rgba(0, 255, 128, 0.012) 3px,
-        rgba(0, 255, 128, 0.012) 4px
-      );
-    }
+/* Precision mode toggle */
+.mode-toggle { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.mode-btn { padding: 5px 10px; font-family: var(--font-ui); font-size: 10px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; cursor: pointer; border: none; background: transparent; color: var(--muted); transition: all var(--t); }
+.mode-btn.active { background: var(--accent-dim); color: var(--accent); }
+.mode-btn:hover:not(.active) { color: var(--text); }
 
-    /* ── Header Bar ─────────────────────────────────────────── */
-    #header {
-      position: fixed;
-      top: 0; left: 0; right: 0;
-      z-index: 10;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 12px 20px;
-      background: var(--bg-panel);
-      backdrop-filter: blur(16px);
-      border-bottom: 1px solid var(--border);
-    }
-    .header-logo {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .logo-icon {
-      width: 28px; height: 28px;
-      border: 2px solid var(--accent);
-      border-radius: 50%;
-      position: relative;
-      display: flex; align-items: center; justify-content: center;
-    }
-    .logo-icon::before {
-      content: '';
-      width: 8px; height: 8px;
-      background: var(--accent);
-      border-radius: 50%;
-      animation: pulse 2s infinite;
-    }
-    @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50%       { opacity: 0.4; transform: scale(0.7); }
-    }
-    .logo-text {
-      font-family: var(--font-mono);
-      font-size: 15px;
-      letter-spacing: 0.12em;
-      color: var(--accent);
-    }
-    .logo-sub {
-      font-size: 10px;
-      font-family: var(--font-mono);
-      color: var(--text-muted);
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-    }
-    .header-status {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-family: var(--font-mono);
-      font-size: 12px;
-      color: var(--text-muted);
-    }
-    .status-dot {
-      width: 8px; height: 8px;
-      border-radius: 50%;
-      background: var(--text-muted);
-      transition: all var(--transition);
-    }
-    .status-dot.active {
-      background: var(--accent);
-      box-shadow: 0 0 8px var(--accent);
-      animation: blink 1s infinite;
-    }
-    @keyframes blink {
-      0%, 100% { opacity: 1; }
-      50%       { opacity: 0.3; }
-    }
-    .status-dot.closed {
-      background: var(--accent-warn);
-      box-shadow: 0 0 8px var(--accent-warn);
-      animation: none;
-    }
+/* Status */
+.hdr-status { display: flex; align-items: center; gap: 7px; }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); transition: all var(--t); }
+.status-dot.tracking { background: var(--accent); box-shadow: 0 0 7px var(--accent); animation: blink 1.2s infinite; }
+.status-dot.closed   { background: var(--gold); box-shadow: 0 0 7px var(--gold); animation: none; }
+.status-dot.error    { background: var(--red);  box-shadow: 0 0 7px var(--red);  animation: none; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.25} }
+#status-label { font-family: var(--font-mono); font-size: 11px; color: var(--muted); letter-spacing: .1em; }
 
-    /* ── Control Panel ──────────────────────────────────────── */
-    #controls {
-      position: fixed;
-      bottom: 24px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 10;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 12px;
-      width: min(400px, calc(100vw - 32px));
-    }
+/* ── Accuracy strip ── */
+#accuracy-strip {
+  position: fixed; top: 50px; left: 0; right: 0; z-index: 9;
+  display: flex; align-items: center; gap: 10px; padding: 5px 16px;
+  background: var(--bg-panel); backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono); font-size: 11px;
+}
+.acc-label { color: var(--muted); letter-spacing: .1em; flex-shrink: 0; }
+.acc-bar-wrap { flex: 1; height: 4px; background: rgba(255,255,255,0.06); border-radius: 2px; overflow: hidden; }
+.acc-bar-fill { height: 100%; border-radius: 2px; width: 0%; transition: width .6s ease, background .4s ease; }
+.acc-bar-fill.good   { background: var(--accent); }
+.acc-bar-fill.medium { background: var(--gold); }
+.acc-bar-fill.bad    { background: var(--red); }
+#acc-value   { font-size: 11px; min-width: 70px; text-align: right; }
+#acc-quality { font-size: 9px; letter-spacing: .15em; text-transform: uppercase; min-width: 55px; text-align: right; }
+.sig-good   { color: var(--accent); }
+.sig-medium { color: var(--gold); }
+.sig-bad    { color: var(--red); }
 
-    /* Info Cards Row */
-    #info-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
-      gap: 8px;
-      width: 100%;
-    }
-    .info-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 10px 12px;
-      text-align: center;
-      backdrop-filter: blur(16px);
-      transition: border-color var(--transition);
-    }
-    .info-card:hover { border-color: var(--border-hover); }
-    .info-label {
-      font-size: 9px;
-      letter-spacing: 0.18em;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      margin-bottom: 4px;
-    }
-    .info-value {
-      font-family: var(--font-mono);
-      font-size: 13px;
-      color: var(--text-data);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .info-value.warn { color: var(--accent-warn); }
+.filter-stats { display: flex; gap: 10px; margin-left: 8px; border-left: 1px solid var(--border); padding-left: 10px; }
+.fstat { display: flex; align-items: center; gap: 4px; font-size: 10px; color: var(--muted); }
+.fstat .badge { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.fstat .badge.accepted { background: var(--accent); }
+.fstat .badge.rejected { background: var(--red); }
 
-    /* Coords Row */
-    #coords-row {
-      width: 100%;
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 8px 14px;
-      backdrop-filter: blur(16px);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .coords-label {
-      font-size: 9px;
-      letter-spacing: 0.18em;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      flex-shrink: 0;
-    }
-    #coords-value {
-      font-family: var(--font-mono);
-      font-size: 12px;
-      color: var(--text-data);
-      text-align: right;
-    }
+/* ── Main panel ── */
+#panel {
+  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+  z-index: 10; width: min(420px, calc(100vw - 24px));
+  display: flex; flex-direction: column; gap: 8px;
+}
+.metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mc { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r); padding: 9px 8px; text-align: center; backdrop-filter: blur(16px); transition: border-color var(--t); }
+.mc:hover { border-color: var(--border-hi); }
+.mc-label { font-size: 8px; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.mc-value { font-family: var(--font-mono); font-size: 12px; color: var(--accent-bright); white-space: nowrap; }
+.mc-value.dim { color: var(--muted); }
 
-    /* Button Row */
-    #btn-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr 1fr 1fr;
-      gap: 8px;
-      width: 100%;
-    }
-    .ctrl-btn {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
-      padding: 12px 8px;
-      border-radius: var(--radius);
-      border: 1px solid var(--border);
-      background: var(--bg-card);
-      color: var(--text-primary);
-      font-family: var(--font-ui);
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      cursor: pointer;
-      transition: all var(--transition);
-      backdrop-filter: blur(16px);
-      position: relative;
-      overflow: hidden;
-    }
-    .ctrl-btn::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      opacity: 0;
-      background: var(--accent-dim);
-      transition: opacity var(--transition);
-    }
-    .ctrl-btn:hover:not(:disabled)::before { opacity: 1; }
-    .ctrl-btn:hover:not(:disabled) { border-color: var(--border-hover); }
-    .ctrl-btn:active:not(:disabled) { transform: scale(0.97); }
-    .ctrl-btn:disabled { opacity: 0.35; cursor: not-allowed; }
-    .ctrl-btn .btn-icon {
-      font-size: 18px;
-      line-height: 1;
-    }
+.coords-strip { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r); padding: 7px 12px; backdrop-filter: blur(16px); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cs-label { font-size: 8px; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); flex-shrink: 0; }
+#coords-val { font-family: var(--font-mono); font-size: 11px; color: var(--accent-bright); }
+#kalman-badge { font-size: 8px; padding: 2px 6px; border-radius: 3px; letter-spacing: .1em; text-transform: uppercase; flex-shrink: 0; background: rgba(167,139,250,0.15); border: 1px solid rgba(167,139,250,0.3); color: var(--purple); }
 
-    #btn-start { border-color: rgba(0,255,128,0.35); color: var(--accent); }
-    #btn-start:hover:not(:disabled) { border-color: var(--accent); }
-    #btn-stop  { border-color: rgba(255,77,109,0.35); color: var(--accent-stop); }
-    #btn-stop:hover:not(:disabled)  { border-color: var(--accent-stop); }
-    #btn-undo  { border-color: rgba(255,183,0,0.3);  color: var(--accent-warn); }
-    #btn-undo:hover:not(:disabled)  { border-color: var(--accent-warn); }
-    #btn-reset { }
-    #btn-export{ }
+/* ── Area card ── */
+#area-card { background: var(--bg-card); border: 1px solid rgba(0,210,110,.3); border-radius: var(--r); padding: 11px 14px; backdrop-filter: blur(16px); display: none; animation: slideUp .35s ease; }
+#area-card.visible { display: block; }
+@keyframes slideUp { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+.area-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; }
+.area-title { font-size: 9px; letter-spacing: .2em; text-transform: uppercase; color: var(--accent); }
+.area-confidence { font-size: 9px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.area-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.area-item { text-align: center; }
+.area-val  { font-family: var(--font-mono); font-size: 14px; color: var(--accent-bright); display: block; }
+.area-unit { font-size: 8px; color: var(--muted); letter-spacing: .12em; text-transform: uppercase; }
 
-    /* Area result card */
-    #area-result {
-      width: 100%;
-      background: var(--bg-card);
-      border: 1px solid rgba(0,255,128,0.35);
-      border-radius: var(--radius);
-      padding: 12px 16px;
-      backdrop-filter: blur(16px);
-      display: none;
-      animation: slideUp 0.4s ease;
-    }
-    #area-result.visible { display: block; }
-    @keyframes slideUp {
-      from { opacity: 0; transform: translateY(10px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-    .area-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 10px;
-    }
-    .area-title {
-      font-size: 10px;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--accent);
-    }
-    .area-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
-      gap: 8px;
-    }
-    .area-item { text-align: center; }
-    .area-value {
-      font-family: var(--font-mono);
-      font-size: 14px;
-      color: var(--accent);
-      display: block;
-    }
-    .area-unit {
-      font-size: 9px;
-      color: var(--text-muted);
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-    }
+/* ── Buttons ── */
+.btn-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.cb {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  padding: 11px 6px; border-radius: var(--r); border: 1px solid var(--border);
+  background: var(--bg-card); color: var(--text); cursor: pointer;
+  font-family: var(--font-ui); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  transition: all var(--t); backdrop-filter: blur(16px); position: relative; overflow: hidden;
+}
+.cb::before { content:''; position:absolute; inset:0; opacity:0; background: var(--accent-dim); transition: opacity var(--t); }
+.cb:hover:not(:disabled)::before { opacity: 1; }
+.cb:hover:not(:disabled) { border-color: var(--border-hi); }
+.cb:active:not(:disabled) { transform: scale(.96); }
+.cb:disabled { opacity: .3; cursor: not-allowed; }
+.cb .ico { font-size: 16px; line-height: 1; }
+#btn-start { border-color: rgba(0,210,110,.32); color: var(--accent); }
+#btn-start:hover:not(:disabled) { border-color: var(--accent); }
+#btn-stop  { border-color: rgba(255,77,109,.32); color: var(--red); }
+#btn-stop:hover:not(:disabled)  { border-color: var(--red); }
+#btn-undo  { border-color: rgba(240,180,41,.28); color: var(--gold); }
+#btn-undo:hover:not(:disabled)  { border-color: var(--gold); }
+.export-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.cb.sm { padding: 8px 6px; font-size: 9px; gap: 2px; flex-direction: row; }
+.cb.sm .ico { font-size: 13px; }
 
-    /* ── Toast Notification ─────────────────────────────────── */
-    #toast {
-      position: fixed;
-      top: 72px;
-      left: 50%;
-      transform: translateX(-50%) translateY(-12px);
-      z-index: 20;
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 8px 18px;
-      font-family: var(--font-mono);
-      font-size: 12px;
-      color: var(--text-primary);
-      pointer-events: none;
-      opacity: 0;
-      transition: all 0.3s ease;
-      white-space: nowrap;
-    }
-    #toast.show {
-      opacity: 1;
-      transform: translateX(-50%) translateY(0);
-    }
-    #toast.success { border-color: var(--accent); color: var(--accent); }
-    #toast.warn    { border-color: var(--accent-warn); color: var(--accent-warn); }
-    #toast.error   { border-color: var(--accent-stop); color: var(--accent-stop); }
+/* ── Toast ── */
+#toast { position: fixed; top: 96px; left: 50%; transform: translateX(-50%) translateY(-10px); z-index: 20; background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px; padding: 7px 16px; font-family: var(--font-mono); font-size: 11px; color: var(--text); pointer-events: none; opacity: 0; transition: all .28s ease; white-space: nowrap; }
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+#toast.ok   { border-color: var(--accent); color: var(--accent); }
+#toast.warn { border-color: var(--gold); color: var(--gold); }
+#toast.err  { border-color: var(--red); color: var(--red); }
 
-    /* ── Permission Overlay ─────────────────────────────────── */
-    #permission-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 100;
-      background: rgba(5, 8, 12, 0.94);
-      backdrop-filter: blur(8px);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 20px;
-      padding: 32px;
-      text-align: center;
-    }
-    #permission-overlay.hidden { display: none; }
-    .perm-icon { font-size: 48px; }
-    .perm-title {
-      font-family: var(--font-mono);
-      font-size: 18px;
-      color: var(--accent);
-      letter-spacing: 0.1em;
-    }
-    .perm-desc {
-      font-family: var(--font-body);
-      font-size: 14px;
-      color: var(--text-muted);
-      max-width: 320px;
-      line-height: 1.6;
-    }
-    #btn-grant {
-      padding: 12px 32px;
-      background: var(--accent-dim);
-      border: 1px solid var(--accent);
-      border-radius: var(--radius);
-      color: var(--accent);
-      font-family: var(--font-ui);
-      font-size: 14px;
-      font-weight: 600;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      cursor: pointer;
-      transition: all var(--transition);
-    }
-    #btn-grant:hover {
-      background: rgba(0,255,128,0.25);
-    }
-    #btn-grant-skip {
-      background: none;
-      border: none;
-      color: var(--text-muted);
-      font-family: var(--font-body);
-      font-size: 12px;
-      cursor: pointer;
-      text-decoration: underline;
-      padding: 4px;
-    }
+/* ── Debug panel ── */
+#debug-toggle { position: fixed; top: 96px; right: 12px; z-index: 10; background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; padding: 5px 9px; font-family: var(--font-mono); font-size: 10px; color: var(--muted); cursor: pointer; transition: all var(--t); letter-spacing: .08em; }
+#debug-toggle:hover { border-color: var(--border-hi); color: var(--text); }
+#debug-panel { position: fixed; top: 124px; right: 12px; z-index: 10; width: 220px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r); padding: 12px; font-family: var(--font-mono); font-size: 10px; color: var(--muted); display: none; line-height: 1.9; letter-spacing: .06em; }
+#debug-panel.open { display: block; }
+.dbg-row { display: flex; justify-content: space-between; }
+.dbg-val  { color: var(--accent-bright); }
+.dbg-sep  { border-top: 1px solid var(--border); margin: 6px 0; }
 
-    /* ── Custom Markers ─────────────────────────────────────── */
-    .marker-start-wrapper {
-      display: flex; align-items: center; justify-content: center;
-    }
-    .marker-live-wrapper {
-      display: flex; align-items: center; justify-content: center;
-    }
+/* ── Permission overlay ── */
+#perm-overlay { position: fixed; inset: 0; z-index: 100; background: rgba(4,6,10,.96); backdrop-filter: blur(10px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 32px; text-align: center; }
+#perm-overlay.hidden { display: none; }
+.perm-icon  { font-size: 44px; }
+.perm-title { font-family: var(--font-mono); font-size: 18px; color: var(--accent); letter-spacing: .12em; }
+.perm-desc  { font-family: var(--font-body); font-size: 13px; color: var(--muted); max-width: 300px; line-height: 1.65; }
+.perm-primary { padding: 11px 30px; background: var(--accent-dim); border: 1px solid var(--accent); border-radius: var(--r); color: var(--accent); font-family: var(--font-ui); font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; cursor: pointer; transition: all var(--t); }
+.perm-primary:hover { background: rgba(0,210,110,.25); }
+.perm-skip { background: none; border: none; color: var(--muted); font-family: var(--font-body); font-size: 12px; cursor: pointer; text-decoration: underline; }
 
-    /* ── Responsive ─────────────────────────────────────────── */
-    @media (max-width: 400px) {
-      #info-row { grid-template-columns: 1fr 1fr 1fr; }
-      .info-value { font-size: 11px; }
-      #btn-row { grid-template-columns: 1fr 1fr; }
-      .area-grid { grid-template-columns: 1fr 1fr; }
-    }
+/* ── Responsive ── */
+@media (max-width: 420px) {
+  .metrics-grid { grid-template-columns: repeat(2, 1fr); }
+  .filter-stats { display: none; }
+  #debug-toggle, #debug-panel { display: none !important; }
+}
   </style>
 </head>
 <body>
 
-<!-- Scan line atmosphere -->
-<div id="scan-overlay" aria-hidden="true"></div>
-
-<!-- Map -->
+<div id="scan" aria-hidden="true"></div>
 <div id="map" role="application" aria-label="Geospatial tracking map"></div>
 
 <!-- Permission overlay -->
-<div id="permission-overlay" role="dialog" aria-labelledby="perm-title" aria-describedby="perm-desc">
+<div id="perm-overlay" role="dialog" aria-labelledby="pt" aria-describedby="pd">
   <div class="perm-icon" aria-hidden="true">📡</div>
-  <div class="perm-title" id="perm-title">LOCATION ACCESS</div>
-  <div class="perm-desc" id="perm-desc">
-    GeoTrack needs your location to track movement, draw your path, and calculate the area you've covered. Your data never leaves your device.
-  </div>
-  <button id="btn-grant" aria-label="Grant location permission">Enable Location</button>
-  <button id="btn-grant-skip" aria-label="Skip location and use default">Use Default Location</button>
+  <div class="perm-title" id="pt">LOCATION ACCESS</div>
+  <div class="perm-desc" id="pd">GeoTrack Pro uses your GPS for survey-level precision measurement. Kalman filtering, noise rejection, and geodesic math run entirely on-device.</div>
+  <button class="perm-primary" id="btn-grant">Enable GPS</button>
+  <button class="perm-skip"    id="btn-skip">Use default location</button>
 </div>
 
 <!-- Header -->
-<header id="header" role="banner">
-  <div class="header-logo">
-    <div class="logo-icon" aria-hidden="true"></div>
+<header id="header">
+  <div class="hdr-left">
+    <div class="logo-ring"><div class="logo-dot"></div></div>
     <div>
-      <div class="logo-text">GEOTRACK</div>
-      <div class="logo-sub">Area Measurement</div>
+      <div class="logo-name">GEOTRACK PRO</div>
+      <div class="logo-ver">Ultra-Precision Engine v2</div>
     </div>
   </div>
-  <div class="header-status" aria-live="polite" aria-atomic="true">
-    <div class="status-dot" id="status-dot" aria-hidden="true"></div>
-    <span id="status-text" style="font-family:var(--font-mono);font-size:11px;letter-spacing:0.1em;">IDLE</span>
+  <div class="hdr-right">
+    <div class="mode-toggle" role="group" aria-label="Precision mode">
+      <button class="mode-btn"        id="mode-normal" aria-pressed="false">Normal</button>
+      <button class="mode-btn active" id="mode-hi"     aria-pressed="true">Hi-Prec</button>
+    </div>
+    <div class="hdr-status" aria-live="polite">
+      <div class="status-dot" id="sdot"></div>
+      <span id="status-label">IDLE</span>
+    </div>
   </div>
 </header>
 
-<!-- Controls -->
-<section id="controls" aria-label="Tracking controls">
+<!-- Accuracy strip -->
+<div id="accuracy-strip" aria-live="polite" aria-label="GPS accuracy">
+  <span class="acc-label">GPS ACC</span>
+  <div class="acc-bar-wrap"><div class="acc-bar-fill" id="acc-bar"></div></div>
+  <span id="acc-value"   class="sig-bad">— m</span>
+  <span id="acc-quality" class="sig-bad">NO FIX</span>
+  <div class="filter-stats">
+    <div class="fstat"><div class="badge accepted"></div><span id="pts-accepted">0</span>&nbsp;acc</div>
+    <div class="fstat"><div class="badge rejected"></div><span id="pts-rejected">0</span>&nbsp;rej</div>
+  </div>
+</div>
 
-  <!-- Real-time info cards -->
-  <div id="info-row" role="group" aria-label="Live metrics">
-    <div class="info-card" aria-label="Points recorded">
-      <div class="info-label">Points</div>
-      <div class="info-value" id="info-points">0</div>
-    </div>
-    <div class="info-card" aria-label="Distance traveled">
-      <div class="info-label">Distance</div>
-      <div class="info-value" id="info-distance">0 m</div>
-    </div>
-    <div class="info-card" aria-label="Estimated time">
-      <div class="info-label">Est. Time</div>
-      <div class="info-value" id="info-time">—</div>
-    </div>
+<!-- Debug panel -->
+<button id="debug-toggle" aria-expanded="false" aria-controls="debug-panel">[DBG]</button>
+<div id="debug-panel" role="complementary" aria-label="Debug info">
+  <div class="dbg-row"><span>Raw pts</span>      <span class="dbg-val" id="dbg-raw">0</span></div>
+  <div class="dbg-row"><span>Filtered</span>     <span class="dbg-val" id="dbg-filtered">0</span></div>
+  <div class="dbg-row"><span>Smoothed</span>     <span class="dbg-val" id="dbg-smoothed">0</span></div>
+  <div class="dbg-row"><span>Kalman σ²</span>    <span class="dbg-val" id="dbg-kvar">—</span></div>
+  <div class="dbg-row"><span>Last speed</span>   <span class="dbg-val" id="dbg-speed">—</span></div>
+  <div class="dbg-row"><span>Last angle</span>   <span class="dbg-val" id="dbg-angle">—</span></div>
+  <div class="dbg-sep"></div>
+  <div class="dbg-row"><span>Mode</span>         <span class="dbg-val" id="dbg-mode">HI-PREC</span></div>
+  <div class="dbg-row"><span>Acc filter</span>   <span class="dbg-val" id="dbg-accfilter">≤ 10m</span></div>
+  <div class="dbg-row"><span>Speed cap</span>    <span class="dbg-val" id="dbg-spdlimit">10 m/s</span></div>
+  <div class="dbg-row"><span>Spike θ</span>      <span class="dbg-val" id="dbg-spikeangle">130°</span></div>
+</div>
+
+<!-- Main panel -->
+<section id="panel" aria-label="Tracking controls">
+  <div class="metrics-grid" role="group" aria-label="Live metrics">
+    <div class="mc"><div class="mc-label">Points</div>  <div class="mc-value" id="m-pts">0</div></div>
+    <div class="mc"><div class="mc-label">Distance</div><div class="mc-value" id="m-dist">0 m</div></div>
+    <div class="mc"><div class="mc-label">Est. Time</div><div class="mc-value dim" id="m-time">—</div></div>
+    <div class="mc"><div class="mc-label">Segments</div><div class="mc-value dim" id="m-segs">0</div></div>
   </div>
 
-  <!-- Coordinates -->
-  <div id="coords-row" aria-label="Current coordinates">
-    <span class="coords-label">COORDS</span>
-    <span id="coords-value" aria-live="polite">Waiting for GPS…</span>
+  <div class="coords-strip" aria-label="Current coordinates">
+    <span class="cs-label">COORDS</span>
+    <span id="coords-val" aria-live="polite">Waiting for GPS…</span>
+    <span id="kalman-badge">KALMAN ✓</span>
   </div>
 
-  <!-- Area Result (shown when polygon closes) -->
-  <div id="area-result" role="region" aria-label="Area calculation result">
-    <div class="area-header">
-      <div class="area-title">◈ Area Calculated</div>
+  <div id="area-card" role="region" aria-label="Calculated area">
+    <div class="area-hdr">
+      <div class="area-title">◈ AREA CALCULATED</div>
+      <div class="area-confidence" id="area-conf"></div>
     </div>
     <div class="area-grid">
-      <div class="area-item">
-        <span class="area-value" id="area-sqm">—</span>
-        <span class="area-unit">sq meters</span>
-      </div>
-      <div class="area-item">
-        <span class="area-value" id="area-ha">—</span>
-        <span class="area-unit">hectares</span>
-      </div>
-      <div class="area-item">
-        <span class="area-value" id="area-sqkm">—</span>
-        <span class="area-unit">sq km</span>
-      </div>
+      <div class="area-item"><span class="area-val" id="a-sqm">—</span><span class="area-unit">sq meters</span></div>
+      <div class="area-item"><span class="area-val" id="a-ha">—</span><span class="area-unit">hectares</span></div>
+      <div class="area-item"><span class="area-val" id="a-sqkm">—</span><span class="area-unit">sq km</span></div>
     </div>
   </div>
 
-  <!-- Action Buttons -->
-  <div id="btn-row" role="group" aria-label="Tracking actions">
-    <button class="ctrl-btn" id="btn-start" aria-label="Start tracking">
-      <span class="btn-icon" aria-hidden="true">▶</span>
-      Start
-    </button>
-    <button class="ctrl-btn" id="btn-stop" aria-label="Stop tracking" disabled>
-      <span class="btn-icon" aria-hidden="true">■</span>
-      Stop
-    </button>
-    <button class="ctrl-btn" id="btn-undo" aria-label="Undo last point" disabled>
-      <span class="btn-icon" aria-hidden="true">↩</span>
-      Undo
-    </button>
-    <button class="ctrl-btn" id="btn-reset" aria-label="Reset all">
-      <span class="btn-icon" aria-hidden="true">⟳</span>
-      Reset
-    </button>
+  <div class="btn-row" role="group" aria-label="Tracking actions">
+    <button class="cb" id="btn-start" aria-label="Start tracking"><span class="ico">▶</span>Start</button>
+    <button class="cb" id="btn-stop"  aria-label="Stop tracking" disabled><span class="ico">■</span>Stop</button>
+    <button class="cb" id="btn-undo"  aria-label="Undo last point" disabled><span class="ico">↩</span>Undo</button>
+    <button class="cb" id="btn-reset" aria-label="Reset"><span class="ico">⟳</span>Reset</button>
   </div>
 
-  <!-- Export (bonus feature) -->
-  <button class="ctrl-btn" id="btn-export" style="width:100%;flex-direction:row;gap:8px;" aria-label="Export path as GeoJSON" disabled>
-    <span aria-hidden="true">⬇</span> Export GeoJSON
-  </button>
-
+  <div class="export-row">
+    <button class="cb sm" id="btn-export-raw"   disabled aria-label="Export raw GeoJSON"><span class="ico">⬇</span>&nbsp;Raw GeoJSON</button>
+    <button class="cb sm" id="btn-export-clean" disabled aria-label="Export clean GeoJSON"><span class="ico">⬇</span>&nbsp;Clean GeoJSON</button>
+  </div>
 </section>
 
-<!-- Toast Notification -->
 <div id="toast" role="status" aria-live="assertive"></div>
 
-<!-- ============================================================
-     Leaflet JS
-     ============================================================ -->
+<!-- Leaflet + Turf -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-
-<!-- ============================================================
-     Turf.js for area calculation
-     ============================================================ -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Turf.js/6.5.0/turf.min.js"></script>
 
-<!-- ============================================================
-     app.js — embedded for single-file delivery
-     Production: split into map.js | tracker.js | ui.js
-     ============================================================ -->
 <script>
-/* ============================================================
- * app.js — GeoTrack Geospatial Measurement App
- * Architecture: IIFE with internal modules
- * map.js     → MAP namespace
- * tracker.js → TRACKER namespace
- * ui.js      → UI namespace
- * ============================================================ */
-(function GeoTrackApp() {
+/* ═══════════════════════════════════════════════════════════════════
+ *  app.js  —  GeoTrack Pro  |  Ultra-Precision GPS Engine
+ *
+ *  Internal modules (IIFE namespace pattern):
+ *    GEO      — geodesic math only (Haversine, bearing, angle, interpolation)
+ *    KALMAN   — 1-D Kalman filter factory
+ *    FILTER   — GPS noise rejection pipeline (4 gates)
+ *    SMOOTHER — weighted moving-average path smoothing
+ *    INTERP   — linear point interpolation for path density
+ *    MAP      — Leaflet layer management
+ *    TRACKER  — geolocation state machine + processing pipeline
+ *    UI       — DOM updates / feedback (no business logic)
+ *    APP      — bootstrap & wiring
+ * ═══════════════════════════════════════════════════════════════════ */
+(function GeoTrackPro() {
   'use strict';
 
-  /* ──────────────────────────────────────────────────────────
-   * CONSTANTS
-   * ──────────────────────────────────────────────────────── */
-  const CONFIG = {
-    DEFAULT_LAT:        28.6139,   // New Delhi fallback
-    DEFAULT_LNG:        77.2090,
-    DEFAULT_ZOOM:       16,
-    LOOP_THRESHOLD_M:   10,        // metres to detect loop closure
-    MIN_POINT_SPACING:  2,         // metres — ignore duplicate/jitter points
-    GPS_THROTTLE_MS:    1500,      // minimum ms between GPS updates
-    WALK_SPEED_MPS:     1.4,       // assumed walking speed m/s for time estimate
-    PATH_COLOR:         '#00ff80',
-    POLYGON_FILL:       'rgba(0,255,128,0.12)',
-    POLYGON_STROKE:     '#00ff80',
+  /* ──────────────────────────────────────────────────────────────
+   *  CONFIG  — per-mode tuning parameters
+   * ────────────────────────────────────────────────────────────── */
+  const MODES = {
+    normal: {
+      label:         'NORMAL',
+      accuracyMax:   20,    // metres — reject fixes noisier than this
+      minDist:        3,    // metres — ignore movement smaller than this (jitter)
+      maxSpeed:      15,    // m/s   — reject teleport jumps (cycling ~8, running ~5)
+      spikeAngle:   150,    // degrees — direction change > this = spike (straight = 180)
+      smoothWindow:   3,    // weighted-average window (odd integer)
+      interpSteps:    3,    // linear interpolation steps between consecutive points
+      loopThreshold: 15,    // metres — auto-close polygon when within this of start
+      debounceMs:   300,    // UI update debounce in milliseconds
+      kalmanR:       4.0,   // Kalman measurement noise variance (larger = smoother, less responsive)
+      kalmanQ:       0.5,   // Kalman process noise variance
+    },
+    hiprec: {
+      label:         'HI-PREC',
+      accuracyMax:   10,
+      minDist:        2,
+      maxSpeed:      10,    // strict for walking land surveys
+      spikeAngle:   130,    // tighter — reject shallower spikes too
+      smoothWindow:   5,
+      interpSteps:    7,    // denser path for better Turf.js area accuracy
+      loopThreshold: 10,
+      debounceMs:   150,
+      kalmanR:       2.0,   // trust GPS more in hi-prec mode
+      kalmanQ:       0.3,
+    },
   };
 
-  /* ──────────────────────────────────────────────────────────
-   * STATE (tracker.js domain)
-   * ──────────────────────────────────────────────────────── */
+  const EARTH_R    = 6371000;   // metres
+  const WALK_SPEED = 1.4;       // m/s (for ETA estimate)
+  const PATH_COLOR = '#00d26e';
+
+  /* ──────────────────────────────────────────────────────────────
+   *  STATE  — single source of truth, never read directly by UI
+   * ────────────────────────────────────────────────────────────── */
   const STATE = {
-    isTracking:        false,
-    pathCoords:        [],        // [[lng, lat], …]
-    startPoint:        null,      // [lng, lat]
-    isClosed:          false,
-    watchId:           null,
-    lastUpdateTime:    0,
-    totalDistance:     0,
-    sessionHistory:    [],        // for localStorage bonus
+    mode:          'hiprec',
+    isTracking:    false,
+    isClosed:      false,
+    watchId:       null,
+
+    rawPoints:      [],    // [{lat,lng,acc,ts}]  — never modified after push
+    filteredPoints: [],    // [{lat,lng,acc,ts}]  — noise-rejected
+    renderPoints:   [],    // [[lng,lat], …]      — smoothed + interpolated
+
+    startPoint:    null,   // [lng,lat]
+    totalDist:     0,      // metres (incremental — never full-recompute during tracking)
+    accepted:      0,
+    rejected:      0,
+    _debounce:     null,
+    lastAccuracy:  null,
   };
 
-  /* ──────────────────────────────────────────────────────────
-   * MAP MODULE (map.js)
-   * ──────────────────────────────────────────────────────── */
-  const MAP = (() => {
-    let map, polyline, polygon, startMarker, liveMarker;
+  /* ──────────────────────────────────────────────────────────────
+   *  GEO MODULE  —  pure geodesic math, zero side-effects
+   * ────────────────────────────────────────────────────────────── */
+  const GEO = (() => {
 
-    // Custom SVG marker factory
-    function makeIcon(color, size = 14) {
-      return L.divIcon({
-        className: '',
-        html: `<svg width="${size*2}" height="${size*2}" viewBox="0 0 ${size*2} ${size*2}" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="${size}" cy="${size}" r="${size-2}" fill="${color}" opacity="0.3"/>
-          <circle cx="${size}" cy="${size}" r="${size/2}" fill="${color}"/>
-        </svg>`,
-        iconSize:   [size*2, size*2],
-        iconAnchor: [size, size],
+    /**
+     * Haversine great-circle distance between two WGS-84 points.
+     * Returns metres.  Uses the spherical law of haversines.
+     */
+    function haversine(lat1, lng1, lat2, lng2) {
+      const toRad = x => x * Math.PI / 180;
+      const φ1 = toRad(lat1), φ2 = toRad(lat2);
+      const Δφ = toRad(lat2 - lat1);
+      const Δλ = toRad(lng2 - lng1);
+      const a  = Math.sin(Δφ / 2) ** 2 + Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
+      return 2 * EARTH_R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    /**
+     * Forward geodesic bearing from A to B.
+     * Returns degrees in [0, 360).
+     */
+    function bearing(lat1, lng1, lat2, lng2) {
+      const toRad = x => x * Math.PI / 180;
+      const φ1 = toRad(lat1), φ2 = toRad(lat2);
+      const Δλ = toRad(lng2 - lng1);
+      const y  = Math.sin(Δλ) * Math.cos(φ2);
+      const x  = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
+      return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+    }
+
+    /**
+     * Direction-change angle at point B formed by the triplet A → B → C.
+     * Returns degrees in [0, 180].
+     *   180° = perfectly straight line
+     *     0° = exact U-turn (reversal)
+     * A GPS spike produces a very small angle (sharp sudden deviation).
+     */
+    function angleBetween(latA, lngA, latB, lngB, latC, lngC) {
+      const b1   = bearing(latA, lngA, latB, lngB);
+      const b2   = bearing(latB, lngB, latC, lngC);
+      const diff = Math.abs(b2 - b1);
+      // Normalise to [0, 180]: 0 = straight, 180 = full reversal
+      return diff > 180 ? 360 - diff : diff;
+    }
+
+    /**
+     * Linear interpolation — inserts (steps-1) intermediate {lat,lng} points
+     * between two endpoints (exclusive of both endpoints).
+     * Used to increase path density for better Turf.js area accuracy.
+     */
+    function interpolate(lat1, lng1, lat2, lng2, steps) {
+      const pts = [];
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        pts.push({ lat: lat1 + (lat2 - lat1) * t, lng: lng1 + (lng2 - lng1) * t });
+      }
+      return pts;
+    }
+
+    return { haversine, bearing, angleBetween, interpolate };
+  })();
+
+  /* ──────────────────────────────────────────────────────────────
+   *  KALMAN MODULE  —  1-D discrete Kalman filter factory
+   *
+   *  Model:
+   *    State transition:   x_k = x_{k-1}          (constant position)
+   *    Observation:        z_k = x_k + ε           (ε ~ N(0,R))
+   *
+   *  Two instances are created independently for lat and lng.
+   *  This handles correlated noise between axes without a 2-D model,
+   *  which is sufficient for GPS smoothing at pedestrian speeds.
+   *
+   *  References: Welch & Bishop "An Introduction to the Kalman Filter"
+   * ────────────────────────────────────────────────────────────── */
+  const KALMAN = (() => {
+
+    /**
+     * Creates a 1-D Kalman filter instance.
+     * @param {number} R  Measurement noise covariance (≥0)
+     *                    Larger R → filter trusts GPS less → smoother output
+     * @param {number} Q  Process noise covariance (≥0)
+     *                    Larger Q → filter tracks changes faster
+     */
+    function create(R = 3, Q = 0.5) {
+      let x    = null;   // state estimate (null until first reading)
+      let P    = 1.0;    // estimate error covariance
+
+      return {
+        /**
+         * Feed a new GPS measurement z, returns Kalman-filtered estimate.
+         */
+        update(z) {
+          if (x === null) {
+            // Initialise with first measurement — no prior to blend
+            x = z;
+            return z;
+          }
+
+          /* ── Predict step ──────────────────────────────────────
+           * Since we model position as constant + noise, the predicted
+           * state is the previous estimate, and predicted covariance
+           * grows by Q (process uncertainty).
+           */
+          const P_pred = P + Q;
+
+          /* ── Update step ───────────────────────────────────────
+           * Kalman gain K balances prediction vs measurement.
+           * K→1: trust measurement; K→0: trust prediction.
+           */
+          const K = P_pred / (P_pred + R);
+          x = x + K * (z - x);    // innovation blending
+          P = (1 - K) * P_pred;   // updated covariance
+
+          return x;
+        },
+
+        /** Current error covariance — useful for diagnostics */
+        get variance() { return P; },
+
+        /** Hard reset — call when starting a new session */
+        reset() { x = null; P = 1.0; },
+      };
+    }
+
+    return { create };
+  })();
+
+  /* ──────────────────────────────────────────────────────────────
+   *  FILTER MODULE  —  4-gate GPS noise rejection pipeline
+   *
+   *  Gate 1 — Accuracy gate:   reject if GPS accuracy > threshold
+   *  Gate 2 — Distance gate:   reject if movement < minDist (jitter)
+   *  Gate 3 — Speed gate:      reject if implied speed > maxSpeed
+   *  Gate 4 — Spike gate:      retro-remove middle point if direction
+   *                            change at B is too sharp given A→B→C
+   *
+   *  All rejections increment STATE.rejected.
+   * ────────────────────────────────────────────────────────────── */
+  const FILTER = (() => {
+
+    function _reject() {
+      STATE.rejected++;
+      _syncCounters();
+      return false;
+    }
+
+    function _syncCounters() {
+      const aEl = document.getElementById('pts-accepted');
+      const rEl = document.getElementById('pts-rejected');
+      if (aEl) aEl.textContent = STATE.accepted;
+      if (rEl) rEl.textContent = STATE.rejected;
+    }
+
+    /**
+     * Gate 1–3: Test a candidate point against previous accepted point.
+     * Returns true (accept) or false (reject).
+     *
+     * @param {{lat,lng,acc,ts}} pt      — candidate (Kalman-filtered coords)
+     * @param {{lat,lng,acc,ts}|null} prev — last accepted point (null for first)
+     * @param {object} cfg               — current mode config
+     */
+    function accept(pt, prev, cfg) {
+
+      /* Gate 1 — Accuracy ─────────────────────────────────── */
+      if (pt.acc > cfg.accuracyMax) {
+        UI.dbg('speed', `rej: acc ${pt.acc.toFixed(0)}m`);
+        return _reject();
+      }
+
+      if (!prev) return true;   // first point passes after accuracy check
+
+      const distM = GEO.haversine(prev.lat, prev.lng, pt.lat, pt.lng);
+      const dtSec = Math.max((pt.ts - prev.ts) / 1000, 0.001);
+
+      /* Gate 2 — Distance (jitter) ─────────────────────────── */
+      if (distM < cfg.minDist) {
+        UI.dbg('speed', `rej: jitter ${distM.toFixed(1)}m`);
+        return _reject();
+      }
+
+      /* Gate 3 — Speed (teleport / GPS jump) ──────────────── */
+      const speed = distM / dtSec;
+      UI.dbg('speed', `${speed.toFixed(1)} m/s`);
+      if (speed > cfg.maxSpeed) {
+        UI.dbg('speed', `rej: speed ${speed.toFixed(1)} m/s`);
+        return _reject();
+      }
+
+      return true;
+    }
+
+    /**
+     * Gate 4 — Spike removal (retroactive).
+     * Tests if point B (prev-last) is a spike given the new point C.
+     * If the direction change A→B→C is too sharp, B is a GPS spike.
+     * Returns false (drop B) or true (keep B).
+     *
+     * @param {{lat,lng}} ptA — two positions before candidate
+     * @param {{lat,lng}} ptB — one position before candidate (spike candidate)
+     * @param {{lat,lng}} ptC — newest accepted point
+     * @param {object} cfg
+     */
+    function keepMiddle(ptA, ptB, ptC, cfg) {
+      const turn = GEO.angleBetween(ptA.lat, ptA.lng, ptB.lat, ptB.lng, ptC.lat, ptC.lng);
+      UI.dbg('angle', `${turn.toFixed(1)}°`);
+      if (turn > cfg.spikeAngle) {
+        UI.dbg('speed', `rej: spike ${turn.toFixed(0)}°`);
+        return _reject();
+      }
+      return true;
+    }
+
+    return { accept, keepMiddle, syncCounters: _syncCounters };
+  })();
+
+  /* ──────────────────────────────────────────────────────────────
+   *  SMOOTHER MODULE  —  weighted moving average (triangle kernel)
+   *
+   *  Triangle weights: [1, 2, 3, 2, 1] for window=5.
+   *  Centre gets highest weight; tails taper symmetrically.
+   *  Endpoints are preserved unchanged to avoid boundary artefacts.
+   * ────────────────────────────────────────────────────────────── */
+  const SMOOTHER = (() => {
+
+    /**
+     * @param {{lat,lng}[]} pts    — input path
+     * @param {number}       win   — window size (odd integer ≥ 3)
+     * @returns {{lat,lng}[]}
+     */
+    function smooth(pts, win) {
+      if (pts.length < win || win < 3) return pts;
+
+      const half = Math.floor(win / 2);
+
+      // Build triangle weight array: e.g. win=5 → [1,2,3,2,1]
+      const weights = Array.from({ length: win }, (_, i) => half + 1 - Math.abs(i - half));
+      const wSum    = weights.reduce((a, b) => a + b, 0);
+
+      return pts.map((pt, i) => {
+        // Preserve endpoints unsmoothed
+        if (i < half || i >= pts.length - half) return pt;
+
+        let sLat = 0, sLng = 0;
+        for (let j = 0; j < win; j++) {
+          const w = weights[j];
+          sLat += pts[i - half + j].lat * w;
+          sLng += pts[i - half + j].lng * w;
+        }
+        return { lat: sLat / wSum, lng: sLng / wSum };
       });
     }
 
-    function makeStartIcon() {
+    return { smooth };
+  })();
+
+  /* ──────────────────────────────────────────────────────────────
+   *  INTERP MODULE  —  linear point interpolation
+   *
+   *  Between each consecutive pair of smoothed GPS points, inserts
+   *  (steps-1) evenly-spaced intermediate points.
+   *  This increases path density, which improves Turf.js area
+   *  accuracy for curved boundaries and reduces polygon jaggedness.
+   * ────────────────────────────────────────────────────────────── */
+  const INTERP = (() => {
+
+    /**
+     * @param {{lat,lng}[]} pts    — smoothed input path
+     * @param {number}       steps — 2 = no extra points, 7 = 6 extra per segment
+     * @returns {{lat,lng}[]}
+     */
+    function expand(pts, steps) {
+      if (pts.length < 2 || steps <= 1) return pts;
+
+      const result = [pts[0]];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        const interp = GEO.interpolate(a.lat, a.lng, b.lat, b.lng, steps);
+        result.push(...interp, b);
+      }
+      return result;
+    }
+
+    return { expand };
+  })();
+
+  /* ──────────────────────────────────────────────────────────────
+   *  MAP MODULE  —  Leaflet layer management, no business logic
+   * ────────────────────────────────────────────────────────────── */
+  const MAP = (() => {
+    let map, polyline, polygon, startMarker, liveMarker, accCircle;
+
+    /* SVG icon factory — size r (radius) */
+    function _icon(color, r = 7) {
+      const d = r * 2 + 6;
       return L.divIcon({
         className: '',
-        html: `<svg width="28" height="28" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="14" cy="14" r="12" fill="none" stroke="#00ff80" stroke-width="2" stroke-dasharray="4 2"/>
-          <circle cx="14" cy="14" r="5" fill="#00ff80"/>
+        html: `<svg width="${d}" height="${d}" viewBox="0 0 ${d} ${d}" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="${d/2}" cy="${d/2}" r="${r}" fill="${color}" fill-opacity=".22"/>
+          <circle cx="${d/2}" cy="${d/2}" r="${r/2}" fill="${color}"/>
         </svg>`,
-        iconSize:   [28, 28],
-        iconAnchor: [14, 14],
+        iconSize: [d, d], iconAnchor: [d/2, d/2],
+      });
+    }
+
+    function _startIcon() {
+      return L.divIcon({
+        className: '',
+        html: `<svg width="30" height="30" viewBox="0 0 30 30" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="15" cy="15" r="12" fill="none" stroke="#00d26e" stroke-width="1.5" stroke-dasharray="4 2" opacity=".85"/>
+          <circle cx="15" cy="15" r="5"  fill="#00d26e"/>
+        </svg>`,
+        iconSize: [30, 30], iconAnchor: [15, 15],
       });
     }
 
     function init(lat, lng) {
-      map = L.map('map', {
-        center: [lat, lng],
-        zoom:   CONFIG.DEFAULT_ZOOM,
-        zoomControl: true,
-      });
-
+      map = L.map('map', { center: [lat, lng], zoom: 17, zoomControl: true });
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        attribution: '© <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>',
         maxZoom: 19,
       }).addTo(map);
-
-      return map;
     }
 
-    function drawPath(leafletCoords) {
+    /** Render path from renderPoints [[lng,lat], …] */
+    function updatePath(rPts) {
+      const ll = rPts.map(([lng, lat]) => [lat, lng]);
       if (polyline) map.removeLayer(polyline);
-      if (leafletCoords.length < 2) return;
-      polyline = L.polyline(leafletCoords, {
-        color:  CONFIG.PATH_COLOR,
-        weight: 3,
-        opacity: 0.9,
-        lineJoin: 'round',
-        lineCap: 'round',
+      if (ll.length < 2) return;
+      polyline = L.polyline(ll, {
+        color: PATH_COLOR, weight: 2.5, opacity: .88,
+        lineJoin: 'round', lineCap: 'round',
       }).addTo(map);
     }
 
-    function drawPolygon(leafletCoords) {
+    function updatePolygon(rPts) {
       if (polygon) map.removeLayer(polygon);
-      polygon = L.polygon(leafletCoords, {
-        color:       CONFIG.POLYGON_STROKE,
-        weight:      2,
-        opacity:     0.9,
-        fillColor:   '#00ff80',
-        fillOpacity: 0.12,
-        lineJoin:    'round',
+      const ll = rPts.map(([lng, lat]) => [lat, lng]);
+      polygon = L.polygon(ll, {
+        color: PATH_COLOR, weight: 1.8, opacity: .8,
+        fillColor: '#00d26e', fillOpacity: .1,
       }).addTo(map);
     }
 
-    function placeStartMarker(lat, lng) {
+    function placeStart(lat, lng) {
       if (startMarker) map.removeLayer(startMarker);
-      startMarker = L.marker([lat, lng], {
-        icon: makeStartIcon(),
-        title: 'Start Point',
-        zIndexOffset: 100,
-      }).addTo(map);
-      startMarker.bindTooltip('Start', { permanent: false, className: 'leaflet-tooltip' });
+      startMarker = L.marker([lat, lng], { icon: _startIcon(), title: 'Start', zIndexOffset: 100 })
+        .addTo(map).bindTooltip('Start Point');
     }
 
-    function updateLiveMarker(lat, lng) {
-      const pos = [lat, lng];
+    function moveLive(lat, lng, acc) {
+      const ll = [lat, lng];
       if (!liveMarker) {
-        liveMarker = L.marker(pos, {
-          icon: makeIcon('#ffffff', 8),
-          title: 'Current Position',
-          zIndexOffset: 200,
-        }).addTo(map);
+        liveMarker = L.marker(ll, { icon: _icon('#ffffff', 6), title: 'Live Position', zIndexOffset: 200 }).addTo(map);
       } else {
-        liveMarker.setLatLng(pos);
+        liveMarker.setLatLng(ll);
+      }
+      // Accuracy circle (only show when fix is reasonable)
+      if (accCircle) map.removeLayer(accCircle);
+      if (acc && acc < 50) {
+        accCircle = L.circle(ll, {
+          radius: acc, color: '#00d26e', fillColor: '#00d26e',
+          fillOpacity: .04, weight: 1, opacity: .3, dashArray: '4 4',
+        }).addTo(map);
       }
     }
 
     function panTo(lat, lng) {
-      map.panTo([lat, lng], { animate: true, duration: 0.6 });
+      map.panTo([lat, lng], { animate: true, duration: 0.4 });
     }
 
-    function clearLayers() {
-      if (polyline)    { map.removeLayer(polyline);    polyline    = null; }
-      if (polygon)     { map.removeLayer(polygon);     polygon     = null; }
-      if (startMarker) { map.removeLayer(startMarker); startMarker = null; }
-      if (liveMarker)  { map.removeLayer(liveMarker);  liveMarker  = null; }
-    }
-
-    function fitPath(leafletCoords) {
-      if (leafletCoords.length > 1) {
-        map.fitBounds(L.latLngBounds(leafletCoords), { padding: [48, 48] });
+    function fitBounds(rPts) {
+      if (rPts.length > 1) {
+        map.fitBounds(L.latLngBounds(rPts.map(([lng, lat]) => [lat, lng])), { padding: [48, 48] });
       }
     }
 
-    return { init, drawPath, drawPolygon, placeStartMarker, updateLiveMarker, panTo, clearLayers, fitPath };
+    function clear() {
+      [polyline, polygon, startMarker, liveMarker, accCircle].forEach(l => { if (l) map.removeLayer(l); });
+      polyline = polygon = startMarker = liveMarker = accCircle = null;
+    }
+
+    return { init, updatePath, updatePolygon, placeStart, moveLive, panTo, fitBounds, clear };
   })();
 
-  /* ──────────────────────────────────────────────────────────
-   * UI MODULE (ui.js)
-   * ──────────────────────────────────────────────────────── */
-  const UI = (() => {
-    const els = {
-      points:       document.getElementById('info-points'),
-      distance:     document.getElementById('info-distance'),
-      estTime:      document.getElementById('info-time'),
-      coords:       document.getElementById('coords-value'),
-      statusDot:    document.getElementById('status-dot'),
-      statusText:   document.getElementById('status-text'),
-      areaResult:   document.getElementById('area-result'),
-      areaSqm:      document.getElementById('area-sqm'),
-      areaHa:       document.getElementById('area-ha'),
-      areaSqkm:     document.getElementById('area-sqkm'),
-      toast:        document.getElementById('toast'),
-      btnStart:     document.getElementById('btn-start'),
-      btnStop:      document.getElementById('btn-stop'),
-      btnUndo:      document.getElementById('btn-undo'),
-      btnReset:     document.getElementById('btn-reset'),
-      btnExport:    document.getElementById('btn-export'),
-      permOverlay:  document.getElementById('permission-overlay'),
-    };
-
-    let toastTimer = null;
-
-    function updateMetrics(points, distanceM, lat, lng) {
-      els.points.textContent = points;
-
-      if (distanceM < 1000) {
-        els.distance.textContent = `${distanceM.toFixed(0)} m`;
-      } else {
-        els.distance.textContent = `${(distanceM / 1000).toFixed(2)} km`;
-      }
-
-      // Estimated walking time
-      if (distanceM > 0) {
-        const secs = distanceM / CONFIG.WALK_SPEED_MPS;
-        if (secs < 60) {
-          els.estTime.textContent = `${Math.ceil(secs)}s`;
-        } else {
-          els.estTime.textContent = `${Math.ceil(secs / 60)} min`;
-        }
-      } else {
-        els.estTime.textContent = '—';
-      }
-
-      if (lat !== undefined && lng !== undefined) {
-        els.coords.textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
-      }
-    }
-
-    function showArea(sqm) {
-      els.areaSqm.textContent  = sqm >= 1000 ? (sqm).toLocaleString('en-IN', {maximumFractionDigits: 0}) : sqm.toFixed(1);
-      els.areaHa.textContent   = (sqm / 10000).toFixed(4);
-      els.areaSqkm.textContent = (sqm / 1_000_000).toFixed(6);
-      els.areaResult.classList.add('visible');
-    }
-
-    function hideArea() {
-      els.areaResult.classList.remove('visible');
-    }
-
-    function setStatus(mode) {
-      const dot  = els.statusDot;
-      const text = els.statusText;
-      dot.className = 'status-dot';
-      switch (mode) {
-        case 'tracking': dot.classList.add('active'); text.textContent = 'TRACKING'; break;
-        case 'closed':   dot.classList.add('closed'); text.textContent = 'CLOSED';   break;
-        case 'idle':     text.textContent = 'IDLE';                                  break;
-        case 'stopped':  text.textContent = 'STOPPED';                               break;
-        case 'error':    text.textContent = 'GPS ERROR';                             break;
-      }
-    }
-
-    function setButtons(tracking) {
-      els.btnStart.disabled  = tracking;
-      els.btnStop.disabled   = !tracking;
-      els.btnUndo.disabled   = (STATE.pathCoords.length === 0);
-      els.btnExport.disabled = (STATE.pathCoords.length < 3);
-    }
-
-    function toast(msg, type = 'info', duration = 2800) {
-      clearTimeout(toastTimer);
-      els.toast.textContent = msg;
-      els.toast.className   = `show ${type}`;
-      toastTimer = setTimeout(() => { els.toast.className = ''; }, duration);
-    }
-
-    function hidePermissionOverlay() {
-      els.permOverlay.classList.add('hidden');
-    }
-
-    return { updateMetrics, showArea, hideArea, setStatus, setButtons, toast, hidePermissionOverlay, els };
-  })();
-
-  /* ──────────────────────────────────────────────────────────
-   * TRACKER MODULE (tracker.js)
-   * ──────────────────────────────────────────────────────── */
+  /* ──────────────────────────────────────────────────────────────
+   *  TRACKER MODULE  —  geolocation state machine + precision pipeline
+   *
+   *  Processing pipeline for each GPS fix:
+   *    Raw GPS → Kalman filter → FILTER (4 gates) → SMOOTHER → INTERP → Map
+   * ────────────────────────────────────────────────────────────── */
   const TRACKER = (() => {
+    let kfLat, kfLng;    // Kalman instances (recreated on each Start)
 
-    // Haversine formula — returns distance in metres
-    function haversine(lat1, lng1, lat2, lng2) {
-      const R = 6371000;
-      const φ1 = lat1 * Math.PI / 180;
-      const φ2 = lat2 * Math.PI / 180;
-      const Δφ = (lat2 - lat1) * Math.PI / 180;
-      const Δλ = (lng2 - lng1) * Math.PI / 180;
-      const a = Math.sin(Δφ/2)**2 + Math.cos(φ1)*Math.cos(φ2)*Math.sin(Δλ/2)**2;
-      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    function _cfg() { return MODES[STATE.mode]; }
+
+    function _initKalman() {
+      const c  = _cfg();
+      kfLat = KALMAN.create(c.kalmanR, c.kalmanQ);
+      kfLng = KALMAN.create(c.kalmanR, c.kalmanQ);
     }
 
-    // Convert our [lng, lat] array to Leaflet [lat, lng] array
-    function toLeaflet(coords) {
-      return coords.map(([lng, lat]) => [lat, lng]);
-    }
+    /* ── GPS position callback ─────────────────────────────── */
+    function _onGPS(pos) {
+      const rawLat = pos.coords.latitude;
+      const rawLng = pos.coords.longitude;
+      const acc    = pos.coords.accuracy;
+      const ts     = pos.timestamp;
 
-    function onPositionUpdate(position) {
-      const now = Date.now();
-      if (now - STATE.lastUpdateTime < CONFIG.GPS_THROTTLE_MS) return;
-      STATE.lastUpdateTime = now;
+      STATE.lastAccuracy = acc;
+      UI.updateAccuracy(acc);
 
-      const lat = position.coords.latitude;
-      const lng = position.coords.longitude;
+      /* ── Step 1: Kalman filter ─────────────────────────────
+       * Two independent 1-D Kalman filters for lat and lng.
+       * This reduces random GPS noise (typically ±3–15m on phones).
+       */
+      const kLat = kfLat.update(rawLat);
+      const kLng = kfLng.update(rawLng);
 
-      // Update live marker always
-      MAP.updateLiveMarker(lat, lng);
-      UI.updateMetrics(STATE.pathCoords.length, STATE.totalDistance, lat, lng);
+      // Always update live marker and coords display with Kalman output
+      UI.updateCoords(kLat, kLng);
+      MAP.moveLive(kLat, kLng, acc);
+      MAP.panTo(kLat, kLng);
+      UI.dbg('kvar', kfLat.variance.toFixed(5));
 
-      if (!STATE.isTracking) return;
-      if (STATE.isClosed) return;
+      if (!STATE.isTracking || STATE.isClosed) return;
 
-      const newPoint = [lng, lat];
+      /* ── Step 2: Store raw point (unmodified, for export) ── */
+      STATE.rawPoints.push({ lat: rawLat, lng: rawLng, acc, ts });
+      UI.dbg('raw', STATE.rawPoints.length);
 
-      // Filter jitter / duplicate points
-      if (STATE.pathCoords.length > 0) {
-        const last = STATE.pathCoords[STATE.pathCoords.length - 1];
-        const dist = haversine(last[1], last[0], lat, lng);
-        if (dist < CONFIG.MIN_POINT_SPACING) return;
-        STATE.totalDistance += dist;
-      }
+      /* ── Step 3: Noise rejection (Gates 1–3) ──────────────── */
+      const candidate = { lat: kLat, lng: kLng, acc, ts };
+      const prev = STATE.filteredPoints.length
+        ? STATE.filteredPoints[STATE.filteredPoints.length - 1]
+        : null;
 
-      STATE.pathCoords.push(newPoint);
-      const leafletCoords = toLeaflet(STATE.pathCoords);
+      if (!FILTER.accept(candidate, prev, _cfg())) return;
 
-      // Place start marker on first point
-      if (STATE.pathCoords.length === 1) {
-        STATE.startPoint = newPoint;
-        MAP.placeStartMarker(lat, lng);
-      }
+      /* ── Step 4: Spike removal (Gate 4) ───────────────────────
+       * If we have ≥2 filtered points (A, B) and a new candidate (C),
+       * test if B is a GPS spike by checking the A→B→C turn angle.
+       * If it exceeds the threshold, retro-remove B and adjust distance.
+       */
+      if (STATE.filteredPoints.length >= 2) {
+        const len = STATE.filteredPoints.length;
+        const ptA = STATE.filteredPoints[len - 2];
+        const ptB = STATE.filteredPoints[len - 1];
 
-      MAP.drawPath(leafletCoords);
-      MAP.panTo(lat, lng);
-      UI.updateMetrics(STATE.pathCoords.length, STATE.totalDistance, lat, lng);
-      UI.els.btnUndo.disabled = false;
-
-      // Loop detection: check distance from current to start
-      if (STATE.pathCoords.length >= 5 && STATE.startPoint) {
-        const distToStart = haversine(
-          STATE.startPoint[1], STATE.startPoint[0],
-          lat, lng
-        );
-        if (distToStart <= CONFIG.LOOP_THRESHOLD_M) {
-          closePath();
+        if (!FILTER.keepMiddle(ptA, ptB, candidate, _cfg())) {
+          // Retroactively remove the spike point B
+          STATE.filteredPoints.pop();
+          const dRemoved  = GEO.haversine(ptA.lat, ptA.lng, ptB.lat, ptB.lng);
+          const dRestored = GEO.haversine(ptA.lat, ptA.lng, kLat, kLng);
+          STATE.totalDist = Math.max(0, STATE.totalDist - dRemoved + dRestored);
         }
       }
+
+      /* ── Step 5: Accept + incremental distance ────────────── */
+      STATE.accepted++;
+      FILTER.syncCounters();
+
+      if (STATE.filteredPoints.length > 0) {
+        const last = STATE.filteredPoints[STATE.filteredPoints.length - 1];
+        // Incremental Haversine — only the new segment, no full recompute
+        STATE.totalDist += GEO.haversine(last.lat, last.lng, kLat, kLng);
+      }
+
+      STATE.filteredPoints.push(candidate);
+      UI.dbg('filtered', STATE.filteredPoints.length);
+
+      // Place start marker on first accepted point
+      if (STATE.filteredPoints.length === 1) {
+        STATE.startPoint = [kLng, kLat];
+        MAP.placeStart(kLat, kLng);
+      }
+
+      /* ── Step 6: Smooth + Interpolate + Render ─────────────── */
+      _rebuildRenderPath();
+
+      /* ── Step 7: Loop detection ────────────────────────────── */
+      if (STATE.filteredPoints.length >= 5 && STATE.startPoint) {
+        const [sLng, sLat] = STATE.startPoint;
+        if (GEO.haversine(sLat, sLng, kLat, kLng) <= _cfg().loopThreshold) {
+          _closePath(false);
+        }
+      }
+
+      /* ── Step 8: Debounced UI update ───────────────────────── */
+      clearTimeout(STATE._debounce);
+      STATE._debounce = setTimeout(() => {
+        UI.updateMetrics(STATE.filteredPoints.length, STATE.totalDist);
+        UI.els.btnUndo.disabled         = STATE.filteredPoints.length === 0;
+        UI.els.btnExportRaw.disabled    = STATE.rawPoints.length === 0;
+        UI.els.btnExportClean.disabled  = STATE.filteredPoints.length < 3;
+      }, _cfg().debounceMs);
     }
 
-    function onPositionError(err) {
-      let msg;
-      switch (err.code) {
-        case err.PERMISSION_DENIED:    msg = 'Location permission denied.';  break;
-        case err.POSITION_UNAVAILABLE: msg = 'GPS signal unavailable.';       break;
-        case err.TIMEOUT:              msg = 'GPS request timed out.';        break;
-        default:                       msg = 'Unknown GPS error.';
-      }
-      UI.toast(`⚠ ${msg}`, 'error', 4000);
+    function _onGPSError(err) {
+      const msgs = { 1: 'Location denied.', 2: 'GPS unavailable — signal lost.', 3: 'GPS timed out.' };
+      UI.toast(`⚠ ${msgs[err.code] || 'GPS error.'}`, 'err', 5000);
       UI.setStatus('error');
     }
 
+    /**
+     * Rebuild render path from filteredPoints:
+     *   filteredPoints → SMOOTHER → INTERP → STATE.renderPoints → MAP
+     *
+     * renderPoints use [lng,lat] order (GeoJSON / Turf.js convention).
+     */
+    function _rebuildRenderPath() {
+      const c = _cfg();
+
+      // SMOOTHER: weighted moving average over filteredPoints
+      const smoothed = SMOOTHER.smooth(STATE.filteredPoints, c.smoothWindow);
+      UI.dbg('smoothed', smoothed.length);
+
+      // INTERP: linear interpolation for denser polygon boundary
+      const expanded = INTERP.expand(smoothed, c.interpSteps);
+
+      // Store as [lng,lat] pairs
+      STATE.renderPoints = expanded.map(p => [p.lng, p.lat]);
+      MAP.updatePath(STATE.renderPoints);
+    }
+
+    /**
+     * Close the path into a polygon and compute area via Turf.js.
+     * @param {boolean} manual — true if triggered by Stop button, not auto loop detection
+     */
+    function _closePath(manual = false) {
+      if (STATE.isClosed || STATE.filteredPoints.length < 3) return;
+      STATE.isClosed = true;
+
+      // Ensure polygon is closed: first point === last point
+      const closed = [...STATE.renderPoints, STATE.renderPoints[0]];
+      MAP.updatePolygon(STATE.renderPoints);
+
+      try {
+        // turf.polygon expects [[[lng,lat], …]] — first/last point must match
+        const poly = turf.polygon([closed]);
+
+        // turf.area uses the WGS-84 spherical model (not flat/screen-based)
+        const sqm = turf.area(poly);
+
+        // Confidence estimate based on average GPS accuracy of filtered points
+        const avgAcc = STATE.filteredPoints.reduce((s, p) => s + p.acc, 0) / STATE.filteredPoints.length;
+        const conf   = avgAcc <= 5 ? 'HIGH' : avgAcc <= 10 ? 'MEDIUM' : 'LOW';
+
+        UI.showArea(sqm, conf);
+        UI.setStatus('closed');
+        const label = manual ? 'Manually closed' : 'Loop detected';
+        UI.toast(`◈ ${label} — ${sqm.toFixed(1)} m²`, 'ok', 5000);
+      } catch (_) {
+        UI.toast('⚠ Area calc failed — path too narrow or degenerate.', 'warn');
+      }
+    }
+
+    /* ── Public API ────────────────────────────────────────── */
+
     function start() {
       if (STATE.isTracking) return;
-      if (!navigator.geolocation) {
-        UI.toast('⚠ Geolocation not supported by this browser.', 'error');
-        return;
-      }
+      if (!navigator.geolocation) { UI.toast('⚠ Geolocation unsupported.', 'err'); return; }
+
+      _initKalman();
       STATE.isTracking = true;
       STATE.isClosed   = false;
+
       UI.setStatus('tracking');
       UI.setButtons(true);
-      UI.toast('▶ Tracking started — move to record path', 'success');
+      UI.toast('▶ Tracking started', 'ok');
 
       STATE.watchId = navigator.geolocation.watchPosition(
-        onPositionUpdate,
-        onPositionError,
+        _onGPS, _onGPSError,
         {
           enableHighAccuracy: true,
-          timeout:            15000,
-          maximumAge:         0,
+          maximumAge:         0,      // always fresh fix — no cached positions
+          timeout:            10000,
         }
       );
     }
@@ -937,228 +971,389 @@
         STATE.watchId = null;
       }
 
-      // If we have enough points, compute area even if loop wasn't auto-detected
-      if (STATE.pathCoords.length >= 3 && !STATE.isClosed) {
-        closePath(true);
+      // If path not yet closed, close it now
+      if (STATE.filteredPoints.length >= 3 && !STATE.isClosed) {
+        _closePath(true);
       }
 
       UI.setStatus('stopped');
       UI.setButtons(false);
       UI.toast('■ Tracking stopped', 'warn');
+      if (STATE.renderPoints.length > 1) MAP.fitBounds(STATE.renderPoints);
 
-      if (STATE.pathCoords.length >= 3) {
-        MAP.fitPath(toLeaflet(STATE.pathCoords));
-      }
-
-      // Save session to localStorage (bonus)
-      saveSession();
+      _saveSession();
     }
 
-    function closePath(manual = false) {
-      if (STATE.isClosed || STATE.pathCoords.length < 3) return;
-      STATE.isClosed = true;
+    function undo() {
+      if (STATE.filteredPoints.length === 0) return;
 
-      // Close polygon: first point = last point
-      const closedCoords = [...STATE.pathCoords, STATE.pathCoords[0]];
-      const leafletCoords = toLeaflet(closedCoords);
+      // Remove last filtered point (best-effort remove matching raw too)
+      STATE.filteredPoints.pop();
+      if (STATE.rawPoints.length > 0) STATE.rawPoints.pop();
 
-      MAP.drawPolygon(toLeaflet(STATE.pathCoords));
-
-      // Calculate area with Turf.js
-      try {
-        const geojsonPolygon = turf.polygon([closedCoords]);
-        const areaSqm = turf.area(geojsonPolygon);
-        UI.showArea(areaSqm);
-        UI.setStatus('closed');
-        UI.toast(
-          manual
-            ? `◈ Area calculated: ${areaSqm.toFixed(1)} m²`
-            : `◈ Loop detected! Area: ${areaSqm.toFixed(1)} m²`,
-          'success',
-          4000
-        );
-        UI.els.btnExport.disabled = false;
-      } catch (e) {
-        UI.toast('⚠ Could not calculate area — path too small.', 'warn');
+      // Full distance recompute — undo is infrequent, correctness over speed
+      STATE.totalDist = 0;
+      for (let i = 1; i < STATE.filteredPoints.length; i++) {
+        const a = STATE.filteredPoints[i - 1], b = STATE.filteredPoints[i];
+        STATE.totalDist += GEO.haversine(a.lat, a.lng, b.lat, b.lng);
       }
-    }
 
-    function undoLast() {
-      if (STATE.pathCoords.length === 0) return;
-      STATE.pathCoords.pop();
-
-      if (STATE.pathCoords.length > 0) {
-        const last = STATE.pathCoords[STATE.pathCoords.length - 1];
-        // Recompute distance from scratch (simple approach)
-        STATE.totalDistance = 0;
-        for (let i = 1; i < STATE.pathCoords.length; i++) {
-          const a = STATE.pathCoords[i-1], b = STATE.pathCoords[i];
-          STATE.totalDistance += haversine(a[1], a[0], b[1], b[0]);
-        }
-        MAP.drawPath(toLeaflet(STATE.pathCoords));
-        UI.updateMetrics(STATE.pathCoords.length, STATE.totalDistance);
+      if (STATE.filteredPoints.length === 0) {
+        STATE.startPoint   = null;
+        STATE.renderPoints = [];
+        MAP.clear();
       } else {
-        MAP.clearLayers();
-        STATE.startPoint = null;
-        STATE.totalDistance = 0;
-        UI.updateMetrics(0, 0);
+        _rebuildRenderPath();
       }
 
-      UI.els.btnUndo.disabled = (STATE.pathCoords.length === 0);
+      UI.updateMetrics(STATE.filteredPoints.length, STATE.totalDist);
+      UI.els.btnUndo.disabled = STATE.filteredPoints.length === 0;
       UI.toast('↩ Last point removed', 'warn', 1800);
     }
 
     function reset() {
-      if (STATE.isTracking) {
-        if (STATE.watchId !== null) {
-          navigator.geolocation.clearWatch(STATE.watchId);
-          STATE.watchId = null;
-        }
+      if (STATE.watchId !== null) {
+        navigator.geolocation.clearWatch(STATE.watchId);
+        STATE.watchId = null;
       }
-      STATE.isTracking    = false;
-      STATE.pathCoords    = [];
-      STATE.startPoint    = null;
-      STATE.isClosed      = false;
-      STATE.totalDistance = 0;
-      STATE.lastUpdateTime = 0;
-
-      MAP.clearLayers();
+      Object.assign(STATE, {
+        isTracking: false, isClosed: false, watchId: null,
+        rawPoints: [], filteredPoints: [], renderPoints: [],
+        startPoint: null, totalDist: 0,
+        accepted: 0, rejected: 0, lastAccuracy: null, _debounce: null,
+      });
+      MAP.clear();
       UI.hideArea();
       UI.setStatus('idle');
       UI.setButtons(false);
       UI.updateMetrics(0, 0);
-      document.getElementById('coords-value').textContent = 'Waiting for GPS…';
-      UI.toast('⟳ Reset complete', 'info', 1800);
+      UI.updateAccuracy(null);
+      FILTER.syncCounters();
+      document.getElementById('coords-val').textContent = 'Waiting for GPS…';
+      UI.toast('⟳ Reset complete', 'ok', 1500);
     }
 
-    function exportGeoJSON() {
-      if (STATE.pathCoords.length < 3) {
-        UI.toast('⚠ Need at least 3 points to export', 'warn');
-        return;
-      }
-      const closed = [...STATE.pathCoords, STATE.pathCoords[0]];
-      const geojson = {
-        type: 'FeatureCollection',
-        features: [
-          {
-            type: 'Feature',
-            geometry: {
-              type: 'LineString',
-              coordinates: STATE.pathCoords,
-            },
-            properties: {
-              distance_m: STATE.totalDistance.toFixed(2),
-              points:     STATE.pathCoords.length,
-              timestamp:  new Date().toISOString(),
-            },
-          },
-          STATE.isClosed ? {
-            type: 'Feature',
-            geometry: {
-              type: 'Polygon',
-              coordinates: [closed],
-            },
-            properties: {
-              area_sqm: STATE.isClosed
-                ? turf.area(turf.polygon([closed])).toFixed(2)
-                : null,
-            },
-          } : null,
-        ].filter(Boolean),
-      };
+    function setMode(mode) {
+      STATE.mode = mode;
+      const c = _cfg();
+      UI.dbg('mode',       c.label);
+      UI.dbg('accfilter',  `≤ ${c.accuracyMax}m`);
+      UI.dbg('spdlimit',   `${c.maxSpeed} m/s`);
+      UI.dbg('spikeangle', `${c.spikeAngle}°`);
+      UI.toast(`Mode: ${c.label}`, 'ok', 1800);
+    }
 
-      const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: 'application/geo+json' });
-      const url  = URL.createObjectURL(blob);
-      const a    = document.createElement('a');
-      a.href     = url;
-      a.download = `geotrack_${Date.now()}.geojson`;
+    /* ── GeoJSON export ─────────────────────────────────────── */
+
+    /**
+     * Build a GeoJSON FeatureCollection with LineString + optional Polygon.
+     * @param {boolean} useRaw — true = raw GPS points, false = filtered
+     */
+    function _buildGeoJSON(useRaw) {
+      const pts = useRaw ? STATE.rawPoints : STATE.filteredPoints;
+      const line = {
+        type: 'Feature',
+        geometry: {
+          type: 'LineString',
+          // Store accuracy as Z coordinate for raw export
+          coordinates: pts.map(p => [p.lng, p.lat, +(p.acc.toFixed(2))]),
+        },
+        properties: {
+          export_type: useRaw ? 'raw_gps' : 'filtered_kalman',
+          points:      pts.length,
+          distance_m:  STATE.totalDist.toFixed(3),
+          mode:        STATE.mode,
+          timestamp:   new Date().toISOString(),
+        },
+      };
+      const features = [line];
+
+      if (STATE.isClosed && STATE.renderPoints.length >= 3) {
+        const closed = [...STATE.renderPoints, STATE.renderPoints[0]];
+        try {
+          const sqm = turf.area(turf.polygon([closed]));
+          features.push({
+            type: 'Feature',
+            geometry:   { type: 'Polygon', coordinates: [closed] },
+            properties: {
+              area_sqm:  sqm.toFixed(3),
+              area_ha:   (sqm / 10000).toFixed(5),
+              area_sqkm: (sqm / 1e6).toFixed(7),
+            },
+          });
+        } catch (_) {}
+      }
+
+      return { type: 'FeatureCollection', features };
+    }
+
+    function exportGeoJSON(useRaw) {
+      const arr = useRaw ? STATE.rawPoints : STATE.filteredPoints;
+      if (arr.length < 1) { UI.toast('⚠ No points to export', 'warn'); return; }
+
+      const blob   = new Blob([JSON.stringify(_buildGeoJSON(useRaw), null, 2)], { type: 'application/geo+json' });
+      const url    = URL.createObjectURL(blob);
+      const a      = document.createElement('a');
+      a.href       = url;
+      a.download   = `geotrack_${useRaw ? 'raw' : 'clean'}_${Date.now()}.geojson`;
       a.click();
       URL.revokeObjectURL(url);
-      UI.toast('⬇ GeoJSON exported', 'success');
+      UI.toast(`⬇ ${useRaw ? 'Raw' : 'Clean'} GeoJSON exported`, 'ok');
     }
 
-    // Bonus: save session to localStorage
-    function saveSession() {
-      if (STATE.pathCoords.length < 2) return;
+    /* Auto-save session metadata to localStorage */
+    function _saveSession() {
       try {
-        const sessions = JSON.parse(localStorage.getItem('geotrack_sessions') || '[]');
+        const sessions = JSON.parse(localStorage.getItem('geotrack_v2') || '[]');
         sessions.push({
-          date:       new Date().toISOString(),
-          coords:     STATE.pathCoords,
-          distance:   STATE.totalDistance,
-          closed:     STATE.isClosed,
+          date:     new Date().toISOString(),
+          mode:     STATE.mode,
+          distance: STATE.totalDist,
+          closed:   STATE.isClosed,
+          rawPts:   STATE.rawPoints.length,
+          filtPts:  STATE.filteredPoints.length,
         });
-        // Keep only last 10 sessions
         if (sessions.length > 10) sessions.splice(0, sessions.length - 10);
-        localStorage.setItem('geotrack_sessions', JSON.stringify(sessions));
-      } catch (_) { /* localStorage unavailable */ }
+        localStorage.setItem('geotrack_v2', JSON.stringify(sessions));
+      } catch (_) { /* localStorage may be unavailable */ }
     }
 
-    return { start, stop, reset, undoLast, exportGeoJSON, haversine, toLeaflet };
+    return { start, stop, undo, reset, setMode, exportGeoJSON };
   })();
 
-  /* ──────────────────────────────────────────────────────────
-   * APP BOOTSTRAP
-   * ──────────────────────────────────────────────────────── */
-  function initMap(lat, lng) {
-    MAP.init(lat, lng);
-    UI.hidePermissionOverlay();
-    UI.setStatus('idle');
-    UI.setButtons(false);
+  /* ──────────────────────────────────────────────────────────────
+   *  UI MODULE  —  DOM management only, zero business logic
+   * ────────────────────────────────────────────────────────────── */
+  const UI = (() => {
+    const els = {
+      sdot:           document.getElementById('sdot'),
+      statusLabel:    document.getElementById('status-label'),
+      accBar:         document.getElementById('acc-bar'),
+      accValue:       document.getElementById('acc-value'),
+      accQuality:     document.getElementById('acc-quality'),
+      mPts:           document.getElementById('m-pts'),
+      mDist:          document.getElementById('m-dist'),
+      mTime:          document.getElementById('m-time'),
+      mSegs:          document.getElementById('m-segs'),
+      coordsVal:      document.getElementById('coords-val'),
+      areaCard:       document.getElementById('area-card'),
+      aSqm:           document.getElementById('a-sqm'),
+      aHa:            document.getElementById('a-ha'),
+      aSqkm:          document.getElementById('a-sqkm'),
+      areaConf:       document.getElementById('area-conf'),
+      btnStart:       document.getElementById('btn-start'),
+      btnStop:        document.getElementById('btn-stop'),
+      btnUndo:        document.getElementById('btn-undo'),
+      btnReset:       document.getElementById('btn-reset'),
+      btnExportRaw:   document.getElementById('btn-export-raw'),
+      btnExportClean: document.getElementById('btn-export-clean'),
+      toast:          document.getElementById('toast'),
+      permOverlay:    document.getElementById('perm-overlay'),
+      modeNormal:     document.getElementById('mode-normal'),
+      modeHi:         document.getElementById('mode-hi'),
+    };
 
-    // Bind buttons
-    document.getElementById('btn-start').addEventListener('click', () => TRACKER.start());
-    document.getElementById('btn-stop').addEventListener('click',  () => TRACKER.stop());
-    document.getElementById('btn-undo').addEventListener('click',  () => TRACKER.undoLast());
-    document.getElementById('btn-reset').addEventListener('click', () => TRACKER.reset());
-    document.getElementById('btn-export').addEventListener('click',() => TRACKER.exportGeoJSON());
-  }
+    let _toastTimer = null;
 
-  function requestLocation() {
-    if (!navigator.geolocation) {
-      initMap(CONFIG.DEFAULT_LAT, CONFIG.DEFAULT_LNG);
-      UI.toast('⚠ Geolocation not supported — using default location', 'warn');
-      return;
+    /* Status indicator */
+    function setStatus(mode) {
+      const dot = els.sdot, lbl = els.statusLabel;
+      dot.className = 'status-dot';
+      const map = {
+        tracking: ['tracking', 'TRACKING'],
+        closed:   ['closed',   'CLOSED'],
+        stopped:  ['',         'STOPPED'],
+        idle:     ['',         'IDLE'],
+        error:    ['error',    'GPS ERR'],
+      };
+      const [cls, txt] = map[mode] || ['', mode.toUpperCase()];
+      if (cls) dot.classList.add(cls);
+      lbl.textContent = txt;
     }
 
-    navigator.geolocation.getCurrentPosition(
-      pos => {
-        initMap(pos.coords.latitude, pos.coords.longitude);
-        UI.toast('📡 Location acquired', 'success', 2000);
-      },
-      () => {
-        initMap(CONFIG.DEFAULT_LAT, CONFIG.DEFAULT_LNG);
-        UI.toast('📍 Using default location (New Delhi)', 'warn', 3000);
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
-    );
-  }
+    /* Button states */
+    function setButtons(tracking) {
+      els.btnStart.disabled = tracking;
+      els.btnStop.disabled  = !tracking;
+    }
 
-  // Permission overlay buttons
-  document.getElementById('btn-grant').addEventListener('click', () => {
-    UI.hidePermissionOverlay();
-    requestLocation();
-  });
-  document.getElementById('btn-grant-skip').addEventListener('click', () => {
-    UI.hidePermissionOverlay();
-    initMap(CONFIG.DEFAULT_LAT, CONFIG.DEFAULT_LNG);
-    UI.toast('📍 Using default location (New Delhi)', 'warn', 3000);
-  });
-
-  // Show permission overlay first (except if permission already granted)
-  if (navigator.permissions) {
-    navigator.permissions.query({ name: 'geolocation' }).then(result => {
-      if (result.state === 'granted') {
-        document.getElementById('permission-overlay').classList.add('hidden');
-        requestLocation();
+    /* GPS accuracy strip */
+    function updateAccuracy(acc) {
+      if (acc === null || acc === undefined) {
+        els.accBar.style.width     = '0%';
+        els.accBar.className       = 'acc-bar-fill bad';
+        els.accValue.textContent   = '— m';
+        els.accValue.className     = 'sig-bad';
+        els.accQuality.textContent = 'NO FIX';
+        els.accQuality.className   = 'sig-bad';
+        return;
       }
-      // else show overlay (already visible by default)
-    }).catch(() => {
-      // permissions API not available — show overlay
-    });
-  }
+      // Map accuracy 0→20m to bar 100→0% (beyond 20m = 0%)
+      const pct = Math.max(0, Math.min(100, (1 - acc / 20) * 100));
+      els.accBar.style.width = `${pct}%`;
+      els.accValue.textContent = `± ${acc.toFixed(1)} m`;
 
-})();
+      if (acc <= 5) {
+        els.accBar.className     = 'acc-bar-fill good';
+        els.accValue.className   = 'sig-good';
+        els.accQuality.textContent = 'EXCELLENT';
+        els.accQuality.className   = 'sig-good';
+      } else if (acc <= 10) {
+        els.accBar.className     = 'acc-bar-fill medium';
+        els.accValue.className   = 'sig-medium';
+        els.accQuality.textContent = 'GOOD';
+        els.accQuality.className   = 'sig-medium';
+      } else if (acc <= 20) {
+        els.accBar.className     = 'acc-bar-fill bad';
+        els.accValue.className   = 'sig-bad';
+        els.accQuality.textContent = 'FAIR';
+        els.accQuality.className   = 'sig-bad';
+      } else {
+        els.accBar.className     = 'acc-bar-fill bad';
+        els.accValue.className   = 'sig-bad';
+        els.accQuality.textContent = 'POOR';
+        els.accQuality.className   = 'sig-bad';
+      }
+    }
+
+    /* Coordinates (7 decimal places = ~1cm precision display) */
+    function updateCoords(lat, lng) {
+      els.coordsVal.textContent = `${lat.toFixed(7)},  ${lng.toFixed(7)}`;
+    }
+
+    /* Metric cards */
+    function updateMetrics(pts, distM) {
+      els.mPts.textContent  = pts;
+      els.mSegs.textContent = Math.max(0, pts - 1);
+
+      if (distM < 1000)  els.mDist.textContent = `${distM.toFixed(1)} m`;
+      else               els.mDist.textContent = `${(distM / 1000).toFixed(3)} km`;
+
+      if (distM > 0) {
+        const s = distM / WALK_SPEED;
+        els.mTime.textContent = s < 60 ? `${Math.ceil(s)} s` : `${Math.ceil(s / 60)} min`;
+        els.mTime.className   = 'mc-value';
+      } else {
+        els.mTime.textContent = '—';
+        els.mTime.className   = 'mc-value dim';
+      }
+    }
+
+    /* Area result */
+    function showArea(sqm, confidence) {
+      els.aSqm.textContent  = sqm >= 1000
+        ? sqm.toLocaleString('en-IN', { maximumFractionDigits: 1 })
+        : sqm.toFixed(2);
+      els.aHa.textContent   = (sqm / 10000).toFixed(5);
+      els.aSqkm.textContent = (sqm / 1e6).toFixed(7);
+      els.areaConf.textContent = confidence ? `CONF: ${confidence}` : '';
+      els.areaCard.classList.add('visible');
+    }
+
+    function hideArea() { els.areaCard.classList.remove('visible'); }
+
+    /* Toast notification */
+    function toast(msg, type = '', ms = 2800) {
+      clearTimeout(_toastTimer);
+      els.toast.textContent = msg;
+      els.toast.className   = `show ${type}`;
+      _toastTimer = setTimeout(() => { els.toast.className = ''; }, ms);
+    }
+
+    function hidePermOverlay() { els.permOverlay.classList.add('hidden'); }
+
+    /* Debug panel helper — write a single key/value */
+    const _dbgIds = {
+      raw: 'dbg-raw', filtered: 'dbg-filtered', smoothed: 'dbg-smoothed',
+      kvar: 'dbg-kvar', speed: 'dbg-speed', angle: 'dbg-angle',
+      mode: 'dbg-mode', accfilter: 'dbg-accfilter', spdlimit: 'dbg-spdlimit', spikeangle: 'dbg-spikeangle',
+    };
+    function dbg(key, val) {
+      const el = document.getElementById(_dbgIds[key]);
+      if (el) el.textContent = val;
+    }
+
+    return { els, setStatus, setButtons, updateAccuracy, updateCoords, updateMetrics, showArea, hideArea, toast, hidePermOverlay, dbg };
+  })();
+
+  /* ──────────────────────────────────────────────────────────────
+   *  APP  —  bootstrap, event wiring, permission flow
+   * ────────────────────────────────────────────────────────────── */
+  const APP = (() => {
+
+    function initMap(lat, lng) {
+      MAP.init(lat, lng);
+      UI.hidePermOverlay();
+      UI.setStatus('idle');
+      UI.setButtons(false);
+      _wire();
+      TRACKER.setMode(STATE.mode);   // sync debug panel with default mode
+    }
+
+    function _wire() {
+      const e = UI.els;
+
+      e.btnStart.addEventListener('click',       () => TRACKER.start());
+      e.btnStop.addEventListener('click',        () => TRACKER.stop());
+      e.btnUndo.addEventListener('click',        () => TRACKER.undo());
+      e.btnReset.addEventListener('click',       () => TRACKER.reset());
+      e.btnExportRaw.addEventListener('click',   () => TRACKER.exportGeoJSON(true));
+      e.btnExportClean.addEventListener('click', () => TRACKER.exportGeoJSON(false));
+
+      /* Mode toggle */
+      e.modeNormal.addEventListener('click', () => {
+        if (STATE.mode === 'normal') return;
+        e.modeNormal.classList.add('active');    e.modeNormal.setAttribute('aria-pressed', 'true');
+        e.modeHi.classList.remove('active');     e.modeHi.setAttribute('aria-pressed', 'false');
+        TRACKER.setMode('normal');
+      });
+      e.modeHi.addEventListener('click', () => {
+        if (STATE.mode === 'hiprec') return;
+        e.modeHi.classList.add('active');        e.modeHi.setAttribute('aria-pressed', 'true');
+        e.modeNormal.classList.remove('active'); e.modeNormal.setAttribute('aria-pressed', 'false');
+        TRACKER.setMode('hiprec');
+      });
+
+      /* Debug panel toggle */
+      const dbgBtn   = document.getElementById('debug-toggle');
+      const dbgPanel = document.getElementById('debug-panel');
+      dbgBtn.addEventListener('click', () => {
+        const open = dbgPanel.classList.toggle('open');
+        dbgBtn.setAttribute('aria-expanded', String(open));
+      });
+    }
+
+    function _getLocation() {
+      if (!navigator.geolocation) {
+        initMap(28.6139, 77.2090);
+        UI.toast('⚠ Geolocation unsupported — default location', 'err');
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        pos  => { initMap(pos.coords.latitude, pos.coords.longitude); UI.toast('📡 GPS lock acquired', 'ok', 2200); },
+        ()   => { initMap(28.6139, 77.2090); UI.toast('📍 Default: New Delhi', 'warn', 3000); },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+      );
+    }
+
+    function boot() {
+      document.getElementById('btn-grant').addEventListener('click', () => { UI.hidePermOverlay(); _getLocation(); });
+      document.getElementById('btn-skip').addEventListener('click',  () => { UI.hidePermOverlay(); initMap(28.6139, 77.2090); UI.toast('📍 Default: New Delhi', 'warn', 3000); });
+
+      // Auto-bypass permission overlay if GPS already granted
+      if (navigator.permissions) {
+        navigator.permissions.query({ name: 'geolocation' })
+          .then(r => { if (r.state === 'granted') { UI.hidePermOverlay(); _getLocation(); } })
+          .catch(() => {});
+      }
+    }
+
+    return { boot };
+  })();
+
+  APP.boot();
+
+})(); // end GeoTrackPro IIFE
 </script>
 </body>
 </html>
