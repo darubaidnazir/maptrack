@@ -1,0 +1,1867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GeoTrack — Ultra-Precision Measurement</title>
+  <meta name="description" content="Near-survey-level GPS tracking with Kalman filtering, noise rejection, path smoothing, and spherical area calculation." />
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@300;400;600;700&family=Barlow:wght@300;400&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ═══════════════════════════════════════════════════════════
+       CSS VARIABLES & RESET
+       ═══════════════════════════════════════════════════════════ */
+    :root {
+      --bg-dark:       #0a0d12;
+      --bg-panel:      rgba(10, 13, 18, 0.93);
+      --bg-card:       rgba(16, 20, 28, 0.96);
+      --border:        rgba(0, 255, 128, 0.16);
+      --border-hover:  rgba(0, 255, 128, 0.42);
+      --accent:        #00ff80;
+      --accent-dim:    rgba(0, 255, 128, 0.12);
+      --accent-warn:   #ffb700;
+      --accent-stop:   #ff4d6d;
+      --sig-good:      #00ff80;
+      --sig-fair:      #ffb700;
+      --sig-poor:      #ff4d6d;
+      --text-primary:  #ddeedd;
+      --text-muted:    #5a7060;
+      --text-data:     #00ff80;
+      --font-mono:     'Share Tech Mono', monospace;
+      --font-ui:       'Barlow Condensed', sans-serif;
+      --font-body:     'Barlow', sans-serif;
+      --radius:        8px;
+      --transition:    0.18s ease;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-ui);
+      background: var(--bg-dark);
+      color: var(--text-primary);
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       MAP
+       ═══════════════════════════════════════════════════════════ */
+    #map {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background: #0b0f16;
+    }
+    .leaflet-tile {
+      filter: brightness(0.52) saturate(0.55) hue-rotate(145deg) contrast(1.12);
+    }
+    .leaflet-control-attribution {
+      background: rgba(0,0,0,0.65) !important;
+      color: var(--text-muted) !important;
+      font-size: 10px;
+    }
+    .leaflet-control-attribution a { color: var(--text-muted) !important; }
+    .leaflet-control-zoom a {
+      background: var(--bg-card) !important;
+      color: var(--accent) !important;
+      border-color: var(--border) !important;
+      font-weight: 700;
+    }
+    .leaflet-control-zoom a:hover { background: var(--accent-dim) !important; }
+
+    /* ═══════════════════════════════════════════════════════════
+       SCAN-LINE ATMOSPHERE
+       ═══════════════════════════════════════════════════════════ */
+    #scan-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        0deg, transparent, transparent 3px,
+        rgba(0,255,128,0.011) 3px, rgba(0,255,128,0.011) 4px
+      );
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       HEADER
+       ═══════════════════════════════════════════════════════════ */
+    #header {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      background: var(--bg-panel);
+      backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
+      gap: 8px;
+    }
+    .header-logo {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-shrink: 0;
+    }
+    .logo-icon {
+      width: 26px; height: 26px;
+      border: 2px solid var(--accent);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      position: relative;
+    }
+    .logo-icon::before {
+      content: '';
+      width: 7px; height: 7px;
+      background: var(--accent);
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.35; transform: scale(0.65); }
+    }
+    .logo-text {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      letter-spacing: 0.14em;
+      color: var(--accent);
+      line-height: 1;
+    }
+    .logo-sub {
+      font-size: 9px;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-shrink: 0;
+    }
+
+    /* GPS Signal Badge */
+    .signal-badge {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+    .signal-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      transition: all var(--transition);
+      flex-shrink: 0;
+    }
+    .signal-dot.good { background: var(--sig-good); box-shadow: 0 0 7px var(--sig-good); }
+    .signal-dot.fair { background: var(--sig-fair); box-shadow: 0 0 7px var(--sig-fair); }
+    .signal-dot.poor { background: var(--sig-poor); box-shadow: 0 0 7px var(--sig-poor); animation: blink-warn 0.8s infinite; }
+    @keyframes blink-warn { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+    #signal-value {
+      color: var(--text-muted);
+      transition: color var(--transition);
+    }
+    #signal-value.good { color: var(--sig-good); }
+    #signal-value.fair { color: var(--sig-fair); }
+    #signal-value.poor { color: var(--sig-poor); }
+
+    /* Status */
+    .header-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .status-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      transition: all var(--transition);
+    }
+    .status-dot.active {
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+      animation: blink 1.1s infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.25;} }
+    .status-dot.closed { background: var(--accent-warn); box-shadow: 0 0 8px var(--accent-warn); }
+    .status-dot.lost   { background: var(--sig-poor);    box-shadow: 0 0 8px var(--sig-poor); animation: blink-warn 0.8s infinite; }
+
+    /* ═══════════════════════════════════════════════════════════
+       SIGNAL LOST BANNER
+       ═══════════════════════════════════════════════════════════ */
+    #signal-lost-banner {
+      display: none;
+      position: fixed;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      background: rgba(255,77,109,0.12);
+      border: 1px solid var(--sig-poor);
+      border-radius: 20px;
+      padding: 5px 14px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--sig-poor);
+      white-space: nowrap;
+      pointer-events: none;
+      animation: blink-warn 1.4s infinite;
+    }
+    #signal-lost-banner.show { display: block; }
+
+    /* ═══════════════════════════════════════════════════════════
+       CONTROLS PANEL
+       ═══════════════════════════════════════════════════════════ */
+    #controls {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      width: min(430px, calc(100vw - 20px));
+    }
+
+    /* ── Info Cards (4-column) */
+    #info-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      width: 100%;
+    }
+    .info-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 7px 5px;
+      text-align: center;
+      backdrop-filter: blur(18px);
+      transition: border-color var(--transition);
+    }
+    .info-card:hover { border-color: var(--border-hover); }
+    .info-label {
+      font-size: 8px;
+      letter-spacing: 0.16em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-bottom: 3px;
+    }
+    .info-value {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-data);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: color var(--transition);
+    }
+    .info-value.good { color: var(--sig-good); }
+    .info-value.fair { color: var(--sig-fair); }
+    .info-value.poor { color: var(--sig-poor); }
+    .info-value.warn { color: var(--accent-warn); }
+
+    /* ── Precision Mode + Filter Stats Row */
+    #precision-row {
+      display: flex;
+      gap: 6px;
+      width: 100%;
+    }
+    #btn-precision {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 8px 12px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.07em;
+      cursor: pointer;
+      transition: all var(--transition);
+      backdrop-filter: blur(18px);
+    }
+    #btn-precision:hover { border-color: var(--border-hover); }
+    #btn-precision.high-active {
+      border-color: rgba(0,255,128,0.55);
+      color: var(--accent);
+      background: rgba(0,255,128,0.07);
+    }
+    .toggle-pip {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      transition: all var(--transition);
+      flex-shrink: 0;
+    }
+    #btn-precision.high-active .toggle-pip {
+      background: var(--accent);
+      box-shadow: 0 0 6px var(--accent);
+    }
+    #filter-stats {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 8px 10px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      backdrop-filter: blur(18px);
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .stat-num { color: var(--accent-warn); }
+
+    /* ── Coordinates Row */
+    #coords-row {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 7px 12px;
+      backdrop-filter: blur(18px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .coords-label {
+      font-size: 8px;
+      letter-spacing: 0.16em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
+    #coords-value {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-data);
+      text-align: right;
+    }
+
+    /* ── Area Result */
+    #area-result {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1px solid rgba(0,255,128,0.3);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      backdrop-filter: blur(18px);
+      display: none;
+      animation: slideUp 0.4s ease;
+    }
+    #area-result.visible { display: block; }
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .area-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .area-title {
+      font-size: 9px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    #area-quality-badge {
+      font-size: 9px;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+    }
+    .area-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+    }
+    .area-item { text-align: center; }
+    .area-value {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--accent);
+      display: block;
+    }
+    .area-unit {
+      font-size: 8px;
+      color: var(--text-muted);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    /* ── Button Rows */
+    #btn-row, #export-row {
+      display: grid;
+      gap: 6px;
+      width: 100%;
+    }
+    #btn-row    { grid-template-columns: repeat(4, 1fr); }
+    #export-row { grid-template-columns: 1fr 1fr; }
+
+    .ctrl-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 10px 6px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all var(--transition);
+      backdrop-filter: blur(18px);
+      position: relative;
+      overflow: hidden;
+    }
+    .ctrl-btn::before {
+      content: '';
+      position: absolute; inset: 0;
+      opacity: 0;
+      background: var(--accent-dim);
+      transition: opacity var(--transition);
+    }
+    .ctrl-btn:hover:not(:disabled)::before  { opacity: 1; }
+    .ctrl-btn:hover:not(:disabled) { border-color: var(--border-hover); }
+    .ctrl-btn:active:not(:disabled) { transform: scale(0.97); }
+    .ctrl-btn:disabled { opacity: 0.32; cursor: not-allowed; }
+    .ctrl-btn .btn-icon { font-size: 15px; line-height: 1; }
+
+    #btn-start { border-color: rgba(0,255,128,0.33); color: var(--accent); }
+    #btn-start:hover:not(:disabled) { border-color: var(--accent); }
+    #btn-stop  { border-color: rgba(255,77,109,0.33); color: var(--accent-stop); }
+    #btn-stop:hover:not(:disabled)  { border-color: var(--accent-stop); }
+    #btn-undo  { border-color: rgba(255,183,0,0.28); color: var(--accent-warn); }
+    #btn-undo:hover:not(:disabled)  { border-color: var(--accent-warn); }
+
+    /* ── Toast */
+    #toast {
+      position: fixed;
+      top: 62px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      z-index: 20;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 7px 16px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-primary);
+      pointer-events: none;
+      opacity: 0;
+      transition: all 0.28s ease;
+      white-space: nowrap;
+      max-width: calc(100vw - 30px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #toast.show   { opacity: 1; transform: translateX(-50%) translateY(0); }
+    #toast.success { border-color: var(--accent);      color: var(--accent); }
+    #toast.warn    { border-color: var(--accent-warn); color: var(--accent-warn); }
+    #toast.error   { border-color: var(--accent-stop); color: var(--accent-stop); }
+
+    /* ── Permission Overlay */
+    #permission-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(4, 7, 11, 0.95);
+      backdrop-filter: blur(10px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      padding: 32px;
+      text-align: center;
+    }
+    #permission-overlay.hidden { display: none; }
+    .perm-icon  { font-size: 44px; }
+    .perm-title {
+      font-family: var(--font-mono);
+      font-size: 17px;
+      color: var(--accent);
+      letter-spacing: 0.12em;
+    }
+    .perm-desc {
+      font-family: var(--font-body);
+      font-size: 13px;
+      color: var(--text-muted);
+      max-width: 300px;
+      line-height: 1.65;
+    }
+    #btn-grant {
+      padding: 11px 28px;
+      background: var(--accent-dim);
+      border: 1px solid var(--accent);
+      border-radius: var(--radius);
+      color: var(--accent);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background var(--transition);
+    }
+    #btn-grant:hover { background: rgba(0,255,128,0.22); }
+    #btn-grant-skip {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-family: var(--font-body);
+      font-size: 12px;
+      cursor: pointer;
+      text-decoration: underline;
+      padding: 4px;
+    }
+
+    /* ── Responsive */
+    @media (max-width: 380px) {
+      #info-row { grid-template-columns: 1fr 1fr; }
+      #btn-row  { grid-template-columns: 1fr 1fr; }
+      .area-grid { grid-template-columns: 1fr 1fr; }
+      .signal-badge { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Atmosphere -->
+<div id="scan-overlay" aria-hidden="true"></div>
+
+<!-- Map canvas -->
+<div id="map" role="application" aria-label="Geospatial tracking map"></div>
+
+<!-- Permission overlay -->
+<div id="permission-overlay" role="dialog" aria-labelledby="perm-title" aria-describedby="perm-desc">
+  <div class="perm-icon" aria-hidden="true">📡</div>
+  <div class="perm-title" id="perm-title">LOCATION ACCESS</div>
+  <div class="perm-desc" id="perm-desc">
+    GeoTrack Ultra uses high-accuracy GPS with intelligent noise filtering, Kalman smoothing,
+    and Turf.js spherical area math. Your data never leaves this device.
+  </div>
+  <button id="btn-grant" aria-label="Grant location permission">Enable Location</button>
+  <button id="btn-grant-skip" aria-label="Use default location">Use Default Location</button>
+</div>
+
+<!-- Signal lost banner -->
+<div id="signal-lost-banner" role="alert" aria-live="assertive">⚠ GPS SIGNAL LOST — TRACKING PAUSED</div>
+
+<!-- Header -->
+<header id="header" role="banner">
+  <div class="header-logo">
+    <div class="logo-icon" aria-hidden="true"></div>
+    <div>
+      <div class="logo-text">GEOTRACK</div>
+      <div class="logo-sub">Ultra Precision</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="signal-badge" aria-label="GPS signal quality">
+      <div class="signal-dot" id="signal-dot"></div>
+      <span id="signal-value">NO GPS</span>
+    </div>
+    <div class="header-status" aria-live="polite" aria-atomic="true">
+      <div class="status-dot" id="status-dot" aria-hidden="true"></div>
+      <span id="status-text">IDLE</span>
+    </div>
+  </div>
+</header>
+
+<!-- Controls -->
+<section id="controls" aria-label="Tracking controls">
+
+  <!-- Live Metrics (4 cards) -->
+  <div id="info-row" role="group" aria-label="Live metrics">
+    <div class="info-card">
+      <div class="info-label">Points</div>
+      <div class="info-value" id="info-points">0</div>
+    </div>
+    <div class="info-card">
+      <div class="info-label">Distance</div>
+      <div class="info-value" id="info-distance">0 m</div>
+    </div>
+    <div class="info-card">
+      <div class="info-label">GPS ±</div>
+      <div class="info-value" id="info-accuracy">— m</div>
+    </div>
+    <div class="info-card">
+      <div class="info-label">Quality</div>
+      <div class="info-value" id="info-quality">—</div>
+    </div>
+  </div>
+
+  <!-- Precision Mode Toggle + Filter Stats -->
+  <div id="precision-row">
+    <button id="btn-precision" aria-label="Toggle precision mode">
+      <div class="toggle-pip" id="toggle-pip"></div>
+      <span id="precision-label">NORMAL MODE</span>
+    </button>
+    <div id="filter-stats" aria-label="Points: raw vs filtered">
+      R:<span class="stat-num" id="stat-raw">0</span>
+      &nbsp;F:<span class="stat-num" id="stat-filtered">0</span>
+    </div>
+  </div>
+
+  <!-- Coordinates -->
+  <div id="coords-row" aria-label="Current coordinates">
+    <span class="coords-label">COORDS</span>
+    <span id="coords-value" aria-live="polite">Waiting for GPS…</span>
+  </div>
+
+  <!-- Area Result -->
+  <div id="area-result" role="region" aria-label="Area calculation result">
+    <div class="area-header">
+      <div class="area-title">◈ Area Calculated</div>
+      <div id="area-quality-badge">Turf.js · Spherical</div>
+    </div>
+    <div class="area-grid">
+      <div class="area-item">
+        <span class="area-value" id="area-sqm">—</span>
+        <span class="area-unit">sq meters</span>
+      </div>
+      <div class="area-item">
+        <span class="area-value" id="area-ha">—</span>
+        <span class="area-unit">hectares</span>
+      </div>
+      <div class="area-item">
+        <span class="area-value" id="area-sqkm">—</span>
+        <span class="area-unit">sq km</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Action Buttons -->
+  <div id="btn-row" role="group" aria-label="Tracking actions">
+    <button class="ctrl-btn" id="btn-start" aria-label="Start tracking">
+      <span class="btn-icon" aria-hidden="true">▶</span>Start
+    </button>
+    <button class="ctrl-btn" id="btn-stop" disabled aria-label="Stop tracking">
+      <span class="btn-icon" aria-hidden="true">■</span>Stop
+    </button>
+    <button class="ctrl-btn" id="btn-undo" disabled aria-label="Undo last point">
+      <span class="btn-icon" aria-hidden="true">↩</span>Undo
+    </button>
+    <button class="ctrl-btn" id="btn-reset" aria-label="Reset all">
+      <span class="btn-icon" aria-hidden="true">⟳</span>Reset
+    </button>
+  </div>
+
+  <!-- Export Buttons -->
+  <div id="export-row">
+    <button class="ctrl-btn" id="btn-export-raw" disabled
+      style="flex-direction:row;gap:6px;" aria-label="Export raw GPS GeoJSON">
+      <span aria-hidden="true">⬇</span> Raw GeoJSON
+    </button>
+    <button class="ctrl-btn" id="btn-export-clean" disabled
+      style="flex-direction:row;gap:6px;" aria-label="Export cleaned path GeoJSON">
+      <span aria-hidden="true">✦</span> Clean GeoJSON
+    </button>
+  </div>
+
+</section>
+
+<!-- Toast notification -->
+<div id="toast" role="status" aria-live="assertive"></div>
+
+<!-- Dependencies -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Turf.js/6.5.0/turf.min.js"></script>
+
+<script>
+/* ================================================================
+ * GeoTrack Ultra-Precision — app.js
+ *
+ * Architecture: Single IIFE, internal namespaced modules
+ *   CONFIG    → mode settings & tunable constants
+ *   STATE     → all mutable application state
+ *   PRECISION → geodesic math, Kalman filter, noise filters,
+ *               path smoothing, point interpolation
+ *   MAP       → Leaflet rendering layer
+ *   UI        → DOM manipulation
+ *   TRACKER   → GPS pipeline orchestration
+ *
+ * Coordinate convention throughout:
+ *   Internal / GeoJSON : [longitude, latitude]
+ *   Leaflet            : [latitude, longitude]
+ * ================================================================ */
+(function GeoTrackApp() {
+  'use strict';
+
+  /* ════════════════════════════════════════════════════════════
+     CONFIG
+     ════════════════════════════════════════════════════════════ */
+  const CONFIG = {
+    DEFAULT_LAT:      28.6139,
+    DEFAULT_LNG:      77.2090,
+    DEFAULT_ZOOM:     16,
+
+    LOOP_THRESHOLD_M: 10,       // metres — auto-close polygon if user returns to start
+    WALK_SPEED_MPS:   1.4,      // assumed walking speed for ETA display
+
+    // Map colours
+    PATH_COLOR:      '#00ff80', // filtered path (dashed underlay)
+    SMOOTH_COLOR:    '#00ff80', // smoothed display path (solid)
+    POLYGON_STROKE:  '#00ff80',
+
+    // GPS signal quality thresholds (metres)
+    SIGNAL_GOOD: 5,
+    SIGNAL_FAIR: 10,
+
+    // ── Precision mode configurations ───────────────────────────
+    MODES: {
+      normal: {
+        label:              'NORMAL MODE',
+        ACCURACY_THRESHOLD: 15,    // reject GPS if horizontal accuracy worse than this (m)
+        MIN_SPACING:        3,     // ignore movement smaller than this (GPS jitter, m)
+        MAX_SPEED_MPS:      15,    // reject impossible speed jumps (m/s)
+        THROTTLE_MS:        1500,  // minimum ms between pipeline evaluations
+        SMOOTHING_WINDOW:   3,     // moving-average window (points)
+        SPIKE_ANGLE:        120,   // reject bearing change greater than this (degrees)
+        INTERPOLATE:        false,
+        KALMAN:             false,
+      },
+      high: {
+        label:              'HIGH PRECISION',
+        ACCURACY_THRESHOLD: 8,
+        MIN_SPACING:        1.5,
+        MAX_SPEED_MPS:      8,
+        THROTTLE_MS:        500,
+        SMOOTHING_WINDOW:   5,
+        SPIKE_ANGLE:        110,
+        INTERPOLATE:        true,
+        INTERP_STEPS:       5,     // intermediate points injected between GPS samples
+        KALMAN:             true,
+        KALMAN_Q:           0.0001, // process noise variance
+      },
+    },
+  };
+
+  /* ════════════════════════════════════════════════════════════
+     STATE
+     ════════════════════════════════════════════════════════════ */
+  const STATE = {
+    // Session flags
+    isTracking:     false,
+    isClosed:       false,
+    precisionMode:  'normal',   // 'normal' | 'high'
+    watchId:        null,
+
+    // Stored separately to preserve data integrity
+    rawPoints:       [],   // { lat, lng, accuracy, timestamp } — every GPS reading
+    filteredPoints:  [],   // [lng, lat] — after accuracy + distance + speed + spike filters
+    smoothedPoints:  [],   // [lng, lat] — after weighted moving-average smoothing
+    displayPoints:   [],   // [lng, lat] — smoothed + interpolated (used for map rendering)
+
+    startPoint:      null, // [lng, lat] — first accepted filtered point
+
+    // Running metrics
+    totalDistance:   0,    // metres (incremental from filteredPoints)
+    lastUpdateTime:  0,    // timestamp of last throttle gate
+    pointsDropped:   0,    // raw points rejected by filters
+
+    // Reference point for speed + distance checks
+    lastValidPoint:  null, // { lat, lng, timestamp }
+
+    // Kalman filter state (one per axis, reset on session/mode change)
+    kalman: {
+      lat: { estimate: null, errorCovariance: 1 },
+      lng: { estimate: null, errorCovariance: 1 },
+    },
+
+    // Signal state
+    signalLost:      false,
+
+    // Debounce handle for map re-render
+    renderDebounce:  null,
+  };
+
+  /* ════════════════════════════════════════════════════════════
+     PRECISION MODULE
+     All geodesic math, filters, smoothing, Kalman, interpolation
+     ════════════════════════════════════════════════════════════ */
+  const PRECISION = (() => {
+
+    /**
+     * ── Haversine formula
+     * Returns great-circle distance in metres between two WGS-84 coordinates.
+     * Uses Earth mean radius 6,371,000 m (WGS-84 approximation).
+     * Accuracy: < 0.3% error globally.
+     */
+    function haversine(lat1, lng1, lat2, lng2) {
+      const R  = 6371000; // metres
+      const φ1 = lat1 * Math.PI / 180;
+      const φ2 = lat2 * Math.PI / 180;
+      const Δφ = (lat2 - lat1) * Math.PI / 180;
+      const Δλ = (lng2 - lng1) * Math.PI / 180;
+      const a  = Math.sin(Δφ / 2) ** 2
+               + Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    /**
+     * ── Forward bearing
+     * Returns clockwise bearing in degrees [0, 360) from point A to point B.
+     * Used by the spike/direction-reversal filter.
+     */
+    function bearing(lat1, lng1, lat2, lng2) {
+      const φ1 = lat1 * Math.PI / 180;
+      const φ2 = lat2 * Math.PI / 180;
+      const Δλ = (lng2 - lng1) * Math.PI / 180;
+      const y  = Math.sin(Δλ) * Math.cos(φ2);
+      const x  = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
+      return ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
+    }
+
+    /**
+     * ── Bearing delta
+     * Shortest angular difference between two headings, in range [0, 180].
+     */
+    function bearingDelta(b1, b2) {
+      const diff = Math.abs(b1 - b2) % 360;
+      return diff > 180 ? 360 - diff : diff;
+    }
+
+    /* ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ──
+       KALMAN FILTER (BONUS — High Precision mode)
+       1-D position Kalman filter applied independently to lat and lng.
+
+       Model:
+         State     x  : position on one axis (degrees)
+         Process   Q  : how much position is expected to change per step
+                        (small = trust prediction more; large = trust GPS more)
+         Measurement R : GPS accuracy² mapped to degree² space
+                        (larger accuracy → noisier measurement → trust less)
+
+       Prediction step : P⁻ = P + Q
+       Update step     : K  = P⁻ / (P⁻ + R)
+                         x  = x + K * (z - x)
+                         P  = (1 - K) * P⁻
+    ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── */
+
+    /**
+     * Update one axis of the Kalman filter in place.
+     * @param {Object} s     - { estimate, errorCovariance } — mutated in place
+     * @param {number} z     - Raw measurement (lat or lng in degrees)
+     * @param {number} acc   - GPS horizontal accuracy in metres
+     * @param {number} Q     - Process noise variance
+     * @returns {number}       Filtered (smoothed) estimate
+     */
+    function kalmanUpdate(s, z, acc, Q) {
+      if (s.estimate === null) {          // Initialise on first reading
+        s.estimate = z;
+        s.errorCovariance = 1;
+        return z;
+      }
+      // Scale GPS accuracy (metres) to degree² measurement noise.
+      // ≈1 m accuracy in latitude ≈ 9e-9 degrees²; /1e10 keeps R scaled.
+      const R   = (acc * acc) / 1e10;
+      const P_  = s.errorCovariance + Q; // predicted error covariance
+      const K   = P_ / (P_ + R);         // Kalman gain
+      s.estimate        = s.estimate + K * (z - s.estimate);
+      s.errorCovariance = (1 - K) * P_;
+      return s.estimate;
+    }
+
+    /** Apply Kalman filter to raw lat/lng reading (high-precision mode only). */
+    function applyKalman(rawLat, rawLng, accuracy) {
+      const Q = CONFIG.MODES[STATE.precisionMode].KALMAN_Q || 0.0001;
+      return {
+        lat: kalmanUpdate(STATE.kalman.lat, rawLat,  accuracy, Q),
+        lng: kalmanUpdate(STATE.kalman.lng, rawLng, accuracy, Q),
+      };
+    }
+
+    /** Reset Kalman state — call on session reset or mode change. */
+    function resetKalman() {
+      STATE.kalman.lat = { estimate: null, errorCovariance: 1 };
+      STATE.kalman.lng = { estimate: null, errorCovariance: 1 };
+    }
+
+    /* ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ──
+       NOISE FILTERS
+       Each filter is a predicate: true = accept, false = reject.
+    ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── */
+
+    /**
+     * FILTER 1 — Accuracy gate
+     * Reject GPS readings where horizontal accuracy exceeds the mode threshold.
+     * This is the single most effective filter; poor accuracy = unreliable position.
+     */
+    function passesAccuracyFilter(accuracy) {
+      return accuracy <= CONFIG.MODES[STATE.precisionMode].ACCURACY_THRESHOLD;
+    }
+
+    /**
+     * FILTER 2 — Minimum distance gate (jitter rejection)
+     * Reject movement below MIN_SPACING metres.
+     * Prevents stationary GPS noise from adding fake path length.
+     */
+    function passesDistanceFilter(lat, lng) {
+      if (!STATE.lastValidPoint) return true; // Always accept the first point
+      const d = haversine(STATE.lastValidPoint.lat, STATE.lastValidPoint.lng, lat, lng);
+      return d >= CONFIG.MODES[STATE.precisionMode].MIN_SPACING;
+    }
+
+    /**
+     * FILTER 3 — Speed gate (teleportation rejection)
+     * Reject if implied speed between last accepted point and new point
+     * exceeds the maximum plausible walking/running speed for the mode.
+     * This catches GPS satellite switches and multipath jumps.
+     */
+    function passesSpeedFilter(lat, lng, timestamp) {
+      if (!STATE.lastValidPoint) return true;
+      const dt = (timestamp - STATE.lastValidPoint.timestamp) / 1000; // seconds
+      if (dt <= 0) return false;
+      const dist  = haversine(STATE.lastValidPoint.lat, STATE.lastValidPoint.lng, lat, lng);
+      const speed = dist / dt; // m/s
+      return speed <= CONFIG.MODES[STATE.precisionMode].MAX_SPEED_MPS;
+    }
+
+    /**
+     * FILTER 4 — Spike / bearing-reversal gate
+     * Computes bearing of the last two filtered segments and compares the angle
+     * change. A sudden U-turn or zigzag indicates a GPS spike, not real movement.
+     * Requires at least 2 existing filtered points.
+     */
+    function passesSpikeFilter(newLat, newLng) {
+      const fp = STATE.filteredPoints;
+      if (fp.length < 2) return true;                       // Not enough history
+      const [lng1, lat1] = fp[fp.length - 2];              // Second-to-last
+      const [lng2, lat2] = fp[fp.length - 1];              // Last
+      const b1    = bearing(lat1, lng1, lat2, lng2);       // Previous heading
+      const b2    = bearing(lat2, lng2, newLat, newLng);   // New heading
+      const delta = bearingDelta(b1, b2);
+      return delta <= CONFIG.MODES[STATE.precisionMode].SPIKE_ANGLE;
+    }
+
+    /* ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ──
+       PATH SMOOTHING — Weighted moving average
+       Reduces zig-zag noise from filtered GPS points while preserving
+       the general shape of the walked path.
+
+       Uses triangular (Bartlett) weights: centre point has highest weight.
+       Window size is set per precision mode (3 for normal, 5 for high).
+
+       First and last points are always preserved exactly so the path
+       begins and ends at the true measured positions.
+    ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── */
+    function smoothPath(points, windowSize) {
+      if (points.length < 3) return points.map(p => [...p]);
+
+      const half    = Math.floor(windowSize / 2);
+      const smoothed = points.map(p => [...p]);
+
+      for (let i = 1; i < points.length - 1; i++) {
+        let wSum = 0, latAcc = 0, lngAcc = 0;
+        for (let j = -half; j <= half; j++) {
+          // Clamp index to valid range (extend boundary points)
+          const idx = Math.max(0, Math.min(points.length - 1, i + j));
+          // Triangular weight: distance from centre → lower weight
+          const w   = half + 1 - Math.abs(j);
+          latAcc   += points[idx][1] * w;
+          lngAcc   += points[idx][0] * w;
+          wSum     += w;
+        }
+        smoothed[i] = [lngAcc / wSum, latAcc / wSum];
+      }
+
+      // Anchor endpoints to exact measured positions
+      smoothed[0]                  = [...points[0]];
+      smoothed[points.length - 1] = [...points[points.length - 1]];
+      return smoothed;
+    }
+
+    /* ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ──
+       POINT INTERPOLATION (High Precision mode only)
+       Injects linear intermediate points between each pair of smoothed
+       GPS fixes, increasing path density.
+
+       Benefits:
+         - Smoother rendered polyline (especially on curves)
+         - Marginally better area polygon edge approximation
+         - Consistent point spacing for downstream processing
+
+       Note: Linear interpolation between two spherical points is a
+       chord approximation; for segments < 100 m the error is < 1 mm.
+    ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── */
+    function interpolatePath(points, steps) {
+      if (points.length < 2) return points.map(p => [...p]);
+
+      const out = [[...points[0]]];
+      for (let i = 0; i < points.length - 1; i++) {
+        const [lng1, lat1] = points[i];
+        const [lng2, lat2] = points[i + 1];
+        for (let s = 1; s <= steps; s++) {
+          const t = s / (steps + 1);           // fraction (0, 1) exclusive
+          out.push([lng1 + t * (lng2 - lng1), lat1 + t * (lat2 - lat1)]);
+        }
+        out.push([...points[i + 1]]);
+      }
+      return out;
+    }
+
+    /* ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ──
+       FULL PRECISION PIPELINE
+       Runs every GPS point through all filters in sequence.
+       Returns { accepted: bool, lat, lng, reason? }
+    ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── */
+    function runPipeline(rawLat, rawLng, accuracy, timestamp) {
+      const mode = CONFIG.MODES[STATE.precisionMode];
+
+      // ── Stage 1: Kalman smoothing (high-precision only)
+      let lat = rawLat, lng = rawLng;
+      if (mode.KALMAN) {
+        const k = applyKalman(rawLat, rawLng, accuracy);
+        lat = k.lat;
+        lng = k.lng;
+      }
+
+      // ── Stage 2: Accuracy gate — coarse signal quality check
+      if (!passesAccuracyFilter(accuracy)) {
+        STATE.pointsDropped++;
+        return { accepted: false, reason: 'accuracy' };
+      }
+
+      // ── Stage 3: Distance gate — stationary / jitter rejection
+      if (!passesDistanceFilter(lat, lng)) {
+        // Not truly "dropped"; user is stationary — no increment
+        return { accepted: false, reason: 'distance' };
+      }
+
+      // ── Stage 4: Speed gate — teleportation rejection
+      if (!passesSpeedFilter(lat, lng, timestamp)) {
+        STATE.pointsDropped++;
+        return { accepted: false, reason: 'speed' };
+      }
+
+      // ── Stage 5: Spike gate — direction-reversal rejection
+      if (!passesSpikeFilter(lat, lng)) {
+        STATE.pointsDropped++;
+        return { accepted: false, reason: 'spike' };
+      }
+
+      return { accepted: true, lat, lng };
+    }
+
+    /**
+     * Recompute total distance from filteredPoints.
+     * Used after undo (when incremental accumulation is invalidated).
+     */
+    function recalcDistance() {
+      let total = 0;
+      const fp  = STATE.filteredPoints;
+      for (let i = 1; i < fp.length; i++) {
+        total += haversine(fp[i-1][1], fp[i-1][0], fp[i][1], fp[i][0]);
+      }
+      return total;
+    }
+
+    return {
+      haversine,
+      applyKalman, resetKalman,
+      smoothPath, interpolatePath,
+      runPipeline,
+      recalcDistance,
+    };
+  })();
+
+  /* ════════════════════════════════════════════════════════════
+     MAP MODULE — Leaflet rendering
+     ════════════════════════════════════════════════════════════ */
+  const MAP = (() => {
+    let map, polylineDashed, polylineSolid, polygon, startMarker, liveMarker, accCircle;
+
+    function makeIcon(color, size = 14) {
+      return L.divIcon({
+        className: '',
+        html: `<svg width="${size*2}" height="${size*2}" viewBox="0 0 ${size*2} ${size*2}"
+                 xmlns="http://www.w3.org/2000/svg">
+                 <circle cx="${size}" cy="${size}" r="${size-2}" fill="${color}" opacity="0.22"/>
+                 <circle cx="${size}" cy="${size}" r="${size/2}" fill="${color}"/>
+               </svg>`,
+        iconSize:   [size*2, size*2],
+        iconAnchor: [size, size],
+      });
+    }
+
+    function makeStartIcon() {
+      return L.divIcon({
+        className: '',
+        html: `<svg width="30" height="30" viewBox="0 0 30 30" xmlns="http://www.w3.org/2000/svg">
+                 <circle cx="15" cy="15" r="13" fill="none" stroke="#00ff80" stroke-width="1.5" stroke-dasharray="4 2"/>
+                 <circle cx="15" cy="15" r="5" fill="#00ff80"/>
+               </svg>`,
+        iconSize:   [30, 30],
+        iconAnchor: [15, 15],
+      });
+    }
+
+    function init(lat, lng) {
+      map = L.map('map', { center: [lat, lng], zoom: CONFIG.DEFAULT_ZOOM, zoomControl: true });
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        maxZoom: 19,
+      }).addTo(map);
+    }
+
+    /**
+     * Draw dashed underlay — represents raw filtered path (before smoothing).
+     * Shown at reduced opacity to indicate it is the unprocessed signal.
+     */
+    function drawFilteredPath(latlngs) {
+      if (polylineDashed) map.removeLayer(polylineDashed);
+      if (latlngs.length < 2) return;
+      polylineDashed = L.polyline(latlngs, {
+        color:     CONFIG.PATH_COLOR,
+        weight:    1.5,
+        opacity:   0.35,
+        dashArray: '4 5',
+        lineJoin:  'round',
+      }).addTo(map);
+    }
+
+    /**
+     * Draw solid overlay — represents smoothed + interpolated display path.
+     * This is what the user sees as their "real" track.
+     */
+    function drawDisplayPath(latlngs) {
+      if (polylineSolid) map.removeLayer(polylineSolid);
+      if (latlngs.length < 2) return;
+      polylineSolid = L.polyline(latlngs, {
+        color:    CONFIG.SMOOTH_COLOR,
+        weight:   3,
+        opacity:  0.9,
+        lineJoin: 'round',
+        lineCap:  'round',
+      }).addTo(map);
+    }
+
+    function drawPolygon(latlngs) {
+      if (polygon) map.removeLayer(polygon);
+      polygon = L.polygon(latlngs, {
+        color:       CONFIG.POLYGON_STROKE,
+        weight:      2,
+        opacity:     0.9,
+        fillColor:   '#00ff80',
+        fillOpacity: 0.11,
+        lineJoin:    'round',
+      }).addTo(map);
+    }
+
+    function placeStartMarker(lat, lng) {
+      if (startMarker) map.removeLayer(startMarker);
+      startMarker = L.marker([lat, lng], {
+        icon: makeStartIcon(), title: 'Start Point', zIndexOffset: 100,
+      }).addTo(map).bindTooltip('Start', { permanent: false });
+    }
+
+    function updateLiveMarker(lat, lng) {
+      const pos = [lat, lng];
+      if (!liveMarker) {
+        liveMarker = L.marker(pos, {
+          icon: makeIcon('#ffffff', 7), title: 'Current Position', zIndexOffset: 200,
+        }).addTo(map);
+      } else {
+        liveMarker.setLatLng(pos);
+      }
+    }
+
+    /**
+     * Show GPS accuracy circle around live position.
+     * Color reflects signal quality: green / amber / red.
+     */
+    function updateAccuracyCircle(lat, lng, accuracy) {
+      const color = accuracy <= CONFIG.SIGNAL_GOOD ? '#00ff80'
+                  : accuracy <= CONFIG.SIGNAL_FAIR  ? '#ffb700'
+                  : '#ff4d6d';
+      if (!accCircle) {
+        accCircle = L.circle([lat, lng], {
+          radius:      accuracy,
+          color, fillColor: color,
+          fillOpacity: 0.06, weight: 1, opacity: 0.35,
+        }).addTo(map);
+      } else {
+        accCircle.setLatLng([lat, lng]);
+        accCircle.setRadius(accuracy);
+        accCircle.setStyle({ color, fillColor: color });
+      }
+    }
+
+    function panTo(lat, lng) {
+      map.panTo([lat, lng], { animate: true, duration: 0.4 });
+    }
+
+    function clearLayers() {
+      [polylineDashed, polylineSolid, polygon, startMarker, liveMarker, accCircle]
+        .forEach(l => { if (l) { map.removeLayer(l); } });
+      polylineDashed = polylineSolid = polygon = startMarker = liveMarker = accCircle = null;
+    }
+
+    function fitPath(latlngs) {
+      if (latlngs.length > 1) {
+        map.fitBounds(L.latLngBounds(latlngs), { padding: [52, 52] });
+      }
+    }
+
+    return {
+      init, drawFilteredPath, drawDisplayPath, drawPolygon,
+      placeStartMarker, updateLiveMarker, updateAccuracyCircle,
+      panTo, clearLayers, fitPath,
+    };
+  })();
+
+  /* ════════════════════════════════════════════════════════════
+     UI MODULE — DOM manipulation
+     ════════════════════════════════════════════════════════════ */
+  const UI = (() => {
+    const els = {
+      points:        document.getElementById('info-points'),
+      distance:      document.getElementById('info-distance'),
+      accuracy:      document.getElementById('info-accuracy'),
+      quality:       document.getElementById('info-quality'),
+      coords:        document.getElementById('coords-value'),
+      statusDot:     document.getElementById('status-dot'),
+      statusText:    document.getElementById('status-text'),
+      signalDot:     document.getElementById('signal-dot'),
+      signalValue:   document.getElementById('signal-value'),
+      areaResult:    document.getElementById('area-result'),
+      areaSqm:       document.getElementById('area-sqm'),
+      areaHa:        document.getElementById('area-ha'),
+      areaSqkm:      document.getElementById('area-sqkm'),
+      areaQuality:   document.getElementById('area-quality-badge'),
+      toast:         document.getElementById('toast'),
+      btnStart:      document.getElementById('btn-start'),
+      btnStop:       document.getElementById('btn-stop'),
+      btnUndo:       document.getElementById('btn-undo'),
+      btnReset:      document.getElementById('btn-reset'),
+      btnExportRaw:  document.getElementById('btn-export-raw'),
+      btnExportClean:document.getElementById('btn-export-clean'),
+      btnPrecision:  document.getElementById('btn-precision'),
+      precisionLabel:document.getElementById('precision-label'),
+      statRaw:       document.getElementById('stat-raw'),
+      statFiltered:  document.getElementById('stat-filtered'),
+      signalBanner:  document.getElementById('signal-lost-banner'),
+      permOverlay:   document.getElementById('permission-overlay'),
+    };
+    let toastTimer = null;
+
+    /** Update GPS signal badge in header + accuracy/quality info cards */
+    function updateSignalQuality(accuracy) {
+      let cls, headerLabel;
+
+      if (accuracy === null || accuracy === undefined) {
+        cls = ''; headerLabel = 'NO GPS';
+        els.accuracy.textContent = '—';
+        els.accuracy.className   = 'info-value';
+        els.quality.textContent  = '—';
+        els.quality.className    = 'info-value';
+      } else {
+        if      (accuracy <= CONFIG.SIGNAL_GOOD) { cls = 'good'; }
+        else if (accuracy <= CONFIG.SIGNAL_FAIR) { cls = 'fair'; }
+        else                                      { cls = 'poor'; }
+
+        headerLabel = `±${accuracy < 10 ? accuracy.toFixed(1) : Math.round(accuracy)}m`;
+
+        els.accuracy.textContent = headerLabel;
+        els.accuracy.className   = `info-value ${cls}`;
+
+        const qMap = { good: 'GOOD', fair: 'FAIR', poor: 'POOR' };
+        els.quality.textContent  = qMap[cls];
+        els.quality.className    = `info-value ${cls}`;
+      }
+
+      els.signalDot.className = `signal-dot ${cls}`;
+      els.signalValue.className = cls;
+      els.signalValue.textContent = headerLabel;
+    }
+
+    function updateMetrics(points, distanceM, lat, lng) {
+      els.points.textContent = points;
+
+      if (distanceM < 1000) {
+        els.distance.textContent = `${distanceM.toFixed(0)} m`;
+      } else {
+        els.distance.textContent = `${(distanceM / 1000).toFixed(2)} km`;
+      }
+
+      if (lat !== undefined && lat !== null) {
+        els.coords.textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+      }
+    }
+
+    function updateFilterStats(rawCount, filteredCount) {
+      els.statRaw.textContent      = rawCount;
+      els.statFiltered.textContent = filteredCount;
+    }
+
+    function showArea(sqm, qualityMsg) {
+      els.areaSqm.textContent = sqm >= 1000
+        ? sqm.toLocaleString('en-IN', { maximumFractionDigits: 0 })
+        : sqm.toFixed(1);
+      els.areaHa.textContent   = (sqm / 10000).toFixed(4);
+      els.areaSqkm.textContent = (sqm / 1_000_000).toFixed(6);
+      if (qualityMsg) els.areaQuality.textContent = qualityMsg;
+      els.areaResult.classList.add('visible');
+    }
+
+    function hideArea() { els.areaResult.classList.remove('visible'); }
+
+    function setStatus(mode) {
+      els.statusDot.className = 'status-dot';
+      const map = {
+        tracking: ['active',  'TRACKING'],
+        closed:   ['closed',  'CLOSED'],
+        idle:     ['',        'IDLE'],
+        stopped:  ['',        'STOPPED'],
+        error:    ['lost',    'GPS ERROR'],
+        lost:     ['lost',    'NO SIGNAL'],
+      };
+      const [cls, label] = map[mode] || ['', mode.toUpperCase()];
+      if (cls) els.statusDot.classList.add(cls);
+      els.statusText.textContent = label;
+    }
+
+    function setButtons(tracking) {
+      els.btnStart.disabled       = tracking;
+      els.btnStop.disabled        = !tracking;
+      els.btnUndo.disabled        = STATE.filteredPoints.length === 0;
+      els.btnExportRaw.disabled   = STATE.rawPoints.length === 0;
+      els.btnExportClean.disabled = STATE.filteredPoints.length < 3;
+    }
+
+    function setPrecisionToggle(mode) {
+      els.precisionLabel.textContent = CONFIG.MODES[mode].label;
+      els.btnPrecision.classList.toggle('high-active', mode === 'high');
+    }
+
+    function showSignalLost(lost) {
+      els.signalBanner.classList.toggle('show', lost);
+    }
+
+    function toast(msg, type = 'info', duration = 2800) {
+      clearTimeout(toastTimer);
+      els.toast.textContent = msg;
+      els.toast.className   = `show ${type}`;
+      toastTimer = setTimeout(() => { els.toast.className = ''; }, duration);
+    }
+
+    function hidePermissionOverlay() { els.permOverlay.classList.add('hidden'); }
+
+    return {
+      updateSignalQuality, updateMetrics, updateFilterStats,
+      showArea, hideArea, setStatus, setButtons, setPrecisionToggle,
+      showSignalLost, toast, hidePermissionOverlay, els,
+    };
+  })();
+
+  /* ════════════════════════════════════════════════════════════
+     TRACKER MODULE — GPS pipeline orchestration
+     ════════════════════════════════════════════════════════════ */
+  const TRACKER = (() => {
+
+    /** Convert GeoJSON [lng, lat] array → Leaflet [lat, lng] array */
+    function toLeaflet(coords) {
+      return coords.map(([lng, lat]) => [lat, lng]);
+    }
+
+    /**
+     * Rebuild smoothedPoints and displayPoints from current filteredPoints.
+     * Called after every accepted GPS point and after undo.
+     */
+    function buildDisplayPath() {
+      const mode = CONFIG.MODES[STATE.precisionMode];
+      STATE.smoothedPoints = PRECISION.smoothPath(STATE.filteredPoints, mode.SMOOTHING_WINDOW);
+      STATE.displayPoints  = (mode.INTERPOLATE && mode.INTERP_STEPS > 0)
+        ? PRECISION.interpolatePath(STATE.smoothedPoints, mode.INTERP_STEPS)
+        : STATE.smoothedPoints;
+    }
+
+    /**
+     * Schedule a debounced map + UI refresh.
+     * Prevents thrashing the DOM and Leaflet on every single GPS tick.
+     * Delay: 100 ms in high-precision, 200 ms in normal mode.
+     */
+    function scheduleRender() {
+      if (STATE.renderDebounce) clearTimeout(STATE.renderDebounce);
+      STATE.renderDebounce = setTimeout(() => {
+        MAP.drawFilteredPath(toLeaflet(STATE.filteredPoints));
+        MAP.drawDisplayPath(toLeaflet(STATE.displayPoints));
+        UI.updateMetrics(
+          STATE.filteredPoints.length,
+          STATE.totalDistance,
+          STATE.lastValidPoint?.lat,
+          STATE.lastValidPoint?.lng,
+        );
+        UI.updateFilterStats(STATE.rawPoints.length, STATE.filteredPoints.length);
+      }, STATE.precisionMode === 'high' ? 100 : 200);
+    }
+
+    /* ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ──
+       MAIN GPS HANDLER
+       Called on every watchPosition tick.
+       Throttles → stores raw → updates live display → runs pipeline.
+    ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── */
+    function onPositionUpdate(position) {
+      const now       = Date.now();
+      const rawLat    = position.coords.latitude;
+      const rawLng    = position.coords.longitude;
+      const accuracy  = position.coords.accuracy;
+      const timestamp = position.timestamp || now;
+
+      // ── Throttle gate: skip updates that arrive too frequently
+      const throttle = CONFIG.MODES[STATE.precisionMode].THROTTLE_MS;
+      if (now - STATE.lastUpdateTime < throttle) return;
+      STATE.lastUpdateTime = now;
+
+      // ── Signal recovered
+      if (STATE.signalLost) {
+        STATE.signalLost = false;
+        UI.showSignalLost(false);
+        UI.setStatus(STATE.isTracking ? 'tracking' : 'idle');
+        UI.toast('📡 GPS signal restored', 'success', 2000);
+      }
+
+      // ── Always update live position display (even when not tracking)
+      MAP.updateLiveMarker(rawLat, rawLng);
+      MAP.updateAccuracyCircle(rawLat, rawLng, accuracy);
+      UI.updateSignalQuality(accuracy);
+      UI.els.coords.textContent = `${rawLat.toFixed(6)}, ${rawLng.toFixed(6)}`;
+
+      // ── Store every raw GPS reading (for raw export and stats)
+      STATE.rawPoints.push({ lat: rawLat, lng: rawLng, accuracy, timestamp });
+      UI.els.btnExportRaw.disabled = false;
+
+      // ── Exit early if not actively recording
+      if (!STATE.isTracking || STATE.isClosed) return;
+
+      // ── Indoor / very poor signal warning
+      if (accuracy > 50) {
+        UI.toast('⚠ GPS accuracy > 50 m — may be indoors. Move to open sky.', 'warn', 3500);
+        return;
+      }
+
+      // ── Run full precision pipeline
+      const result = PRECISION.runPipeline(rawLat, rawLng, accuracy, timestamp);
+      if (!result.accepted) return;
+
+      const { lat, lng } = result;
+      const newPoint = [lng, lat]; // GeoJSON order
+
+      // ── Incremental distance (Haversine, not Euclidean)
+      if (STATE.filteredPoints.length > 0) {
+        const last    = STATE.filteredPoints[STATE.filteredPoints.length - 1];
+        const segDist = PRECISION.haversine(last[1], last[0], lat, lng);
+        STATE.totalDistance += segDist;
+      }
+
+      // ── Accept point
+      STATE.filteredPoints.push(newPoint);
+      STATE.lastValidPoint = { lat, lng, timestamp };
+
+      // First accepted point → place start marker
+      if (STATE.filteredPoints.length === 1) {
+        STATE.startPoint = newPoint;
+        MAP.placeStartMarker(lat, lng);
+        UI.els.btnUndo.disabled = false;
+      }
+
+      // ── Build smoothed/interpolated display path
+      buildDisplayPath();
+      scheduleRender();
+      MAP.panTo(lat, lng);
+
+      // ── Update export buttons
+      UI.els.btnExportClean.disabled = STATE.filteredPoints.length < 3;
+
+      // ── Loop detection: did the user return to the start point?
+      if (STATE.filteredPoints.length >= 5 && STATE.startPoint) {
+        const distToStart = PRECISION.haversine(
+          STATE.startPoint[1], STATE.startPoint[0], lat, lng
+        );
+        if (distToStart <= CONFIG.LOOP_THRESHOLD_M) closePath();
+      }
+    }
+
+    function onPositionError(err) {
+      const msgs = {
+        [err.PERMISSION_DENIED]:    'Location permission denied.',
+        [err.POSITION_UNAVAILABLE]: 'GPS signal unavailable.',
+        [err.TIMEOUT]:              'GPS request timed out.',
+      };
+      const msg = msgs[err.code] || 'Unknown GPS error.';
+
+      // Show signal-lost banner only once per loss event
+      if (!STATE.signalLost) {
+        STATE.signalLost = true;
+        UI.showSignalLost(true);
+        UI.setStatus('lost');
+        UI.updateSignalQuality(null);
+        UI.toast(`⚠ ${msg}`, 'error', 4000);
+      }
+    }
+
+    function start() {
+      if (STATE.isTracking) return;
+      if (!navigator.geolocation) {
+        UI.toast('⚠ Geolocation not supported by this browser.', 'error'); return;
+      }
+      STATE.isTracking = true;
+      STATE.isClosed   = false;
+      UI.setStatus('tracking');
+      UI.setButtons(true);
+      UI.toast(`▶ Tracking [${CONFIG.MODES[STATE.precisionMode].label}]`, 'success');
+
+      STATE.watchId = navigator.geolocation.watchPosition(
+        onPositionUpdate, onPositionError,
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+      );
+    }
+
+    function stop() {
+      if (!STATE.isTracking) return;
+      STATE.isTracking = false;
+      if (STATE.watchId !== null) {
+        navigator.geolocation.clearWatch(STATE.watchId);
+        STATE.watchId = null;
+      }
+
+      // Auto-close polygon if we have enough points
+      if (STATE.filteredPoints.length >= 3 && !STATE.isClosed) closePath(true);
+
+      UI.setStatus('stopped');
+      UI.setButtons(false);
+      UI.toast('■ Tracking stopped', 'warn');
+
+      if (STATE.filteredPoints.length >= 3) {
+        MAP.fitPath(toLeaflet(STATE.displayPoints));
+      }
+      saveSession();
+    }
+
+    /**
+     * Close the path into a polygon and calculate spherical area using Turf.js.
+     * Area is computed from filteredPoints (not smoothed) to preserve geodesic accuracy.
+     * Smoothing contracts corners and would slightly underestimate area.
+     */
+    function closePath(manual = false) {
+      if (STATE.isClosed || STATE.filteredPoints.length < 3) return;
+      STATE.isClosed = true;
+
+      // Build closed ring: first point repeated at end (GeoJSON polygon spec)
+      const ring = [...STATE.filteredPoints, STATE.filteredPoints[0]];
+      MAP.drawPolygon(toLeaflet(STATE.filteredPoints));
+
+      try {
+        const poly    = turf.polygon([ring]);
+        const areaSqm = turf.area(poly);
+        const qualMsg = `Turf.js · Spherical · ${STATE.filteredPoints.length} pts`;
+        UI.showArea(areaSqm, qualMsg);
+        UI.setStatus('closed');
+        UI.toast(
+          manual
+            ? `◈ Area: ${areaSqm.toFixed(1)} m² · ${(areaSqm/10000).toFixed(4)} ha`
+            : `◈ Loop closed! Area: ${areaSqm.toFixed(1)} m²`,
+          'success', 4500
+        );
+        UI.els.btnExportClean.disabled = false;
+      } catch (e) {
+        UI.toast('⚠ Area calculation failed — path may be self-intersecting.', 'warn');
+      }
+    }
+
+    /**
+     * Undo the last accepted GPS point.
+     * Recomputes distance from scratch after removal (incremental no longer valid).
+     */
+    function undoLast() {
+      if (STATE.filteredPoints.length === 0) return;
+      STATE.filteredPoints.pop();
+      STATE.totalDistance = PRECISION.recalcDistance();
+
+      if (STATE.filteredPoints.length > 0) {
+        const last = STATE.filteredPoints[STATE.filteredPoints.length - 1];
+        STATE.lastValidPoint = { lat: last[1], lng: last[0], timestamp: Date.now() };
+        buildDisplayPath();
+        MAP.drawFilteredPath(toLeaflet(STATE.filteredPoints));
+        MAP.drawDisplayPath(toLeaflet(STATE.displayPoints));
+        UI.updateMetrics(STATE.filteredPoints.length, STATE.totalDistance);
+      } else {
+        STATE.lastValidPoint = null;
+        STATE.startPoint     = null;
+        STATE.totalDistance  = 0;
+        MAP.clearLayers();
+        UI.updateMetrics(0, 0);
+        UI.els.coords.textContent = 'Waiting for GPS…';
+      }
+
+      UI.els.btnUndo.disabled        = STATE.filteredPoints.length === 0;
+      UI.els.btnExportClean.disabled = STATE.filteredPoints.length < 3;
+      UI.updateFilterStats(STATE.rawPoints.length, STATE.filteredPoints.length);
+      UI.toast('↩ Last point removed', 'warn', 1800);
+    }
+
+    function reset() {
+      if (STATE.isTracking && STATE.watchId !== null) {
+        navigator.geolocation.clearWatch(STATE.watchId);
+        STATE.watchId = null;
+      }
+      // Clear all state
+      Object.assign(STATE, {
+        isTracking: false, isClosed: false,
+        rawPoints: [], filteredPoints: [], smoothedPoints: [], displayPoints: [],
+        startPoint: null, totalDistance: 0, lastUpdateTime: 0,
+        lastValidPoint: null, pointsDropped: 0, signalLost: false,
+        renderDebounce: null,
+      });
+      PRECISION.resetKalman();
+      if (STATE.renderDebounce) clearTimeout(STATE.renderDebounce);
+
+      MAP.clearLayers();
+      UI.hideArea();
+      UI.setStatus('idle');
+      UI.setButtons(false);
+      UI.showSignalLost(false);
+      UI.updateMetrics(0, 0);
+      UI.updateFilterStats(0, 0);
+      UI.updateSignalQuality(null);
+      UI.els.coords.textContent = 'Waiting for GPS…';
+      UI.toast('⟳ Reset complete', 'info', 1800);
+    }
+
+    /** Toggle between Normal and High Precision modes. */
+    function togglePrecisionMode() {
+      const wasTracking = STATE.isTracking;
+      if (wasTracking) stop();
+
+      STATE.precisionMode = STATE.precisionMode === 'normal' ? 'high' : 'normal';
+      PRECISION.resetKalman(); // Kalman state is mode-specific
+
+      UI.setPrecisionToggle(STATE.precisionMode);
+      UI.toast(
+        STATE.precisionMode === 'high'
+          ? '⬤ HIGH PRECISION — Kalman ON · strict filters · interpolation ON'
+          : '◎ Normal mode — balanced filtering · battery efficient',
+        'success', 3500
+      );
+    }
+
+    /* ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ──
+       EXPORT — Raw GeoJSON
+       Exports every raw GPS reading as a LineString with accuracy
+       and timestamp properties per point.
+    ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── */
+    function exportRawGeoJSON() {
+      if (STATE.rawPoints.length === 0) {
+        UI.toast('⚠ No raw data to export', 'warn'); return;
+      }
+      const avgAcc = STATE.rawPoints.reduce((s, p) => s + p.accuracy, 0) / STATE.rawPoints.length;
+      const geojson = {
+        type: 'FeatureCollection',
+        features: [{
+          type: 'Feature',
+          geometry: {
+            type:        'LineString',
+            coordinates: STATE.rawPoints.map(p => [p.lng, p.lat, p.accuracy]),
+          },
+          properties: {
+            type:              'raw_gps_track',
+            precision_mode:    STATE.precisionMode,
+            total_raw_points:  STATE.rawPoints.length,
+            avg_accuracy_m:    avgAcc.toFixed(2),
+            timestamp_start:   new Date(STATE.rawPoints[0].timestamp).toISOString(),
+            timestamp_end:     new Date(STATE.rawPoints[STATE.rawPoints.length - 1].timestamp).toISOString(),
+            note:              'Z coordinate = GPS accuracy in metres',
+          },
+        }],
+      };
+      downloadBlob(JSON.stringify(geojson, null, 2), `geotrack_raw_${Date.now()}.geojson`);
+      UI.toast('⬇ Raw GeoJSON exported', 'success');
+    }
+
+    /* ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ──
+       EXPORT — Clean GeoJSON
+       Exports the filtered + smoothed path as a LineString,
+       plus the closed polygon (with Turf area) if applicable.
+       Includes filter metadata for data provenance.
+    ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── ── */
+    function exportCleanGeoJSON() {
+      if (STATE.filteredPoints.length < 3) {
+        UI.toast('⚠ Need at least 3 filtered points to export', 'warn'); return;
+      }
+
+      const mode    = CONFIG.MODES[STATE.precisionMode];
+      const ring    = [...STATE.filteredPoints, STATE.filteredPoints[0]];
+      const features = [
+        {
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: STATE.filteredPoints },
+          properties: {
+            type:                 'filtered_path',
+            precision_mode:       STATE.precisionMode,
+            kalman_enabled:       mode.KALMAN,
+            interpolation_enabled: mode.INTERPOLATE,
+            smoothing_window:     mode.SMOOTHING_WINDOW,
+            total_filtered_pts:   STATE.filteredPoints.length,
+            total_raw_pts:        STATE.rawPoints.length,
+            points_dropped:       STATE.pointsDropped,
+            filter_pass_rate_pct: STATE.rawPoints.length > 0
+              ? ((STATE.filteredPoints.length / STATE.rawPoints.length) * 100).toFixed(1)
+              : 'N/A',
+            distance_m:           STATE.totalDistance.toFixed(2),
+            exported_at:          new Date().toISOString(),
+          },
+        },
+      ];
+
+      if (STATE.isClosed) {
+        try {
+          const poly    = turf.polygon([ring]);
+          const areaSqm = turf.area(poly);
+          features.push({
+            type: 'Feature',
+            geometry:   { type: 'Polygon', coordinates: [ring] },
+            properties: {
+              type:     'area_polygon',
+              area_m2:  areaSqm.toFixed(2),
+              area_ha:  (areaSqm / 10000).toFixed(4),
+              area_km2: (areaSqm / 1_000_000).toFixed(6),
+              method:   'turf.js · spherical (WGS-84)',
+            },
+          });
+        } catch (_) {}
+      }
+
+      downloadBlob(
+        JSON.stringify({ type: 'FeatureCollection', features }, null, 2),
+        `geotrack_clean_${Date.now()}.geojson`
+      );
+      UI.toast('✦ Clean GeoJSON exported', 'success');
+    }
+
+    function downloadBlob(text, filename) {
+      const blob = new Blob([text], { type: 'application/geo+json' });
+      const url  = URL.createObjectURL(blob);
+      const a    = Object.assign(document.createElement('a'), { href: url, download: filename });
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    /** Persist session summary to localStorage (last 10 sessions). */
+    function saveSession() {
+      if (STATE.filteredPoints.length < 2) return;
+      try {
+        const sessions = JSON.parse(localStorage.getItem('geotrack_sessions') || '[]');
+        sessions.push({
+          date:      new Date().toISOString(),
+          mode:      STATE.precisionMode,
+          coords:    STATE.filteredPoints,
+          distance:  STATE.totalDistance,
+          rawCount:  STATE.rawPoints.length,
+          dropped:   STATE.pointsDropped,
+          closed:    STATE.isClosed,
+        });
+        if (sessions.length > 10) sessions.splice(0, sessions.length - 10);
+        localStorage.setItem('geotrack_sessions', JSON.stringify(sessions));
+      } catch (_) { /* localStorage unavailable in some contexts */ }
+    }
+
+    return {
+      start, stop, reset, undoLast, closePath,
+      togglePrecisionMode, exportRawGeoJSON, exportCleanGeoJSON,
+    };
+  })();
+
+  /* ════════════════════════════════════════════════════════════
+     BOOTSTRAP
+     ════════════════════════════════════════════════════════════ */
+  function initApp(lat, lng) {
+    MAP.init(lat, lng);
+    UI.hidePermissionOverlay();
+    UI.setStatus('idle');
+    UI.setButtons(false);
+    UI.setPrecisionToggle('normal');
+
+    document.getElementById('btn-start').addEventListener('click',        () => TRACKER.start());
+    document.getElementById('btn-stop').addEventListener('click',         () => TRACKER.stop());
+    document.getElementById('btn-undo').addEventListener('click',         () => TRACKER.undoLast());
+    document.getElementById('btn-reset').addEventListener('click',        () => TRACKER.reset());
+    document.getElementById('btn-export-raw').addEventListener('click',   () => TRACKER.exportRawGeoJSON());
+    document.getElementById('btn-export-clean').addEventListener('click', () => TRACKER.exportCleanGeoJSON());
+    document.getElementById('btn-precision').addEventListener('click',    () => TRACKER.togglePrecisionMode());
+  }
+
+  function requestLocation() {
+    if (!navigator.geolocation) {
+      initApp(CONFIG.DEFAULT_LAT, CONFIG.DEFAULT_LNG);
+      UI.toast('⚠ Geolocation not supported — using default location', 'warn');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        initApp(pos.coords.latitude, pos.coords.longitude);
+        UI.toast('📡 Location acquired', 'success', 2000);
+      },
+      () => {
+        initApp(CONFIG.DEFAULT_LAT, CONFIG.DEFAULT_LNG);
+        UI.toast('📍 Using default location (New Delhi)', 'warn', 3000);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+    );
+  }
+
+  document.getElementById('btn-grant').addEventListener('click', () => {
+    UI.hidePermissionOverlay();
+    requestLocation();
+  });
+  document.getElementById('btn-grant-skip').addEventListener('click', () => {
+    UI.hidePermissionOverlay();
+    initApp(CONFIG.DEFAULT_LAT, CONFIG.DEFAULT_LNG);
+    UI.toast('📍 Using default location (New Delhi)', 'warn', 3000);
+  });
+
+  // Auto-skip overlay if permission already granted
+  if (navigator.permissions) {
+    navigator.permissions.query({ name: 'geolocation' })
+      .then(result => {
+        if (result.state === 'granted') {
+          document.getElementById('permission-overlay').classList.add('hidden');
+          requestLocation();
+        }
+      })
+      .catch(() => { /* Permissions API unavailable — show overlay */ });
+  }
+
+})();
+</script>
+</body>
+</html>
