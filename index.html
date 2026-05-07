@@ -1,1359 +1,1265 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>GeoTrack Pro — Ultra-Precision Measurement</title>
-  <meta name="description" content="Survey-grade GPS tracking with Kalman filtering, noise rejection, and geodesic area calculation." />
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+  <title>GeoTrack Pro v3 — Survey Export Edition</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans+Condensed:wght@300;400;600;700&family=IBM+Plex+Sans:wght@300;400&display=swap" rel="stylesheet"/>
 
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@300;400;600;700;900&family=Barlow:wght@300;400&display=swap" rel="stylesheet" />
-
-  <style>
-/* ═══════════════════════════════════════════════════════════════
-   styles.css  —  GeoTrack Pro
-   ═══════════════════════════════════════════════════════════════ */
+<style>
 :root {
-  --bg:           #080b10;
-  --bg-panel:     rgba(8, 11, 16, 0.94);
-  --bg-card:      rgba(12, 17, 24, 0.96);
-  --border:       rgba(0, 210, 110, 0.16);
-  --border-hi:    rgba(0, 210, 110, 0.42);
-  --accent:       #00d26e;
-  --accent-bright:#00ff88;
-  --accent-dim:   rgba(0, 210, 110, 0.13);
-  --gold:         #f0b429;
-  --red:          #ff4d6d;
-  --blue:         #3b9eff;
-  --purple:       #a78bfa;
-  --text:         #ddeedd;
-  --muted:        #526652;
-  --font-mono:    'Share Tech Mono', monospace;
-  --font-ui:      'Barlow Condensed', sans-serif;
-  --font-body:    'Barlow', sans-serif;
-  --r:            8px;
-  --t:            0.18s ease;
+  --bg:        #060a0f;
+  --bg-panel:  rgba(6,10,15,0.95);
+  --bg-card:   rgba(10,15,22,0.97);
+  --border:    rgba(0,200,120,0.14);
+  --border-hi: rgba(0,200,120,0.38);
+  --accent:    #00c878;
+  --accent-b:  #00ff9a;
+  --accent-d:  rgba(0,200,120,0.11);
+  --gold:      #f5b731;
+  --red:       #ff3d5a;
+  --blue:      #3b9eff;
+  --purple:    #b08ff7;
+  --text:      #cce8d8;
+  --muted:     #3d5c47;
+  --mono:      'IBM Plex Mono', monospace;
+  --ui:        'IBM Plex Sans Condensed', sans-serif;
+  --body:      'IBM Plex Sans', sans-serif;
+  --r:         6px;
+  --t:         0.16s ease;
 }
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--font-ui); }
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--ui)}
 
-/* ── Map ── */
-#map { position: fixed; inset: 0; z-index: 1; background: #0c1018; }
-.leaflet-tile { filter: brightness(0.52) saturate(0.55) hue-rotate(140deg) contrast(1.12); }
-.leaflet-control-attribution { background: rgba(0,0,0,0.55) !important; color: var(--muted) !important; font-size: 10px; }
-.leaflet-control-attribution a { color: var(--muted) !important; }
-.leaflet-control-zoom a { background: var(--bg-card) !important; color: var(--accent) !important; border-color: var(--border) !important; }
-.leaflet-control-zoom a:hover { background: var(--accent-dim) !important; }
-.leaflet-tooltip { background: var(--bg-card); border: 1px solid var(--border-hi); color: var(--accent); font-family: var(--font-mono); font-size: 11px; border-radius: 4px; box-shadow: none; }
-.leaflet-tooltip::before { display: none; }
+/* Map */
+#map{position:fixed;inset:0;z-index:1;background:#080d12}
+.leaflet-tile{filter:brightness(0.48) saturate(0.45) hue-rotate(148deg) contrast(1.15)}
+.leaflet-control-attribution{background:rgba(0,0,0,0.5)!important;color:var(--muted)!important;font-size:9px}
+.leaflet-control-zoom a{background:var(--bg-card)!important;color:var(--accent)!important;border-color:var(--border)!important}
+.leaflet-tooltip{background:var(--bg-card);border:1px solid var(--border-hi);color:var(--accent);font-family:var(--mono);font-size:10px;border-radius:3px}
+.leaflet-tooltip::before{display:none}
 
-/* ── Scan overlay ── */
-#scan { position: fixed; inset: 0; z-index: 2; pointer-events: none;
-  background: repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0,210,110,0.011) 3px, rgba(0,210,110,0.011) 4px); }
+/* Scanlines */
+#scan{position:fixed;inset:0;z-index:2;pointer-events:none;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,200,120,0.008) 2px,rgba(0,200,120,0.008) 3px)}
 
-/* ── Header ── */
-#header {
-  position: fixed; top: 0; left: 0; right: 0; z-index: 10;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 10px 16px;
-  background: var(--bg-panel); backdrop-filter: blur(20px);
-  border-bottom: 1px solid var(--border);
+/* Header */
+#header{
+  position:fixed;top:0;left:0;right:0;z-index:10;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:8px 14px;
+  background:var(--bg-panel);backdrop-filter:blur(24px);
+  border-bottom:1px solid var(--border)
 }
-.hdr-left { display: flex; align-items: center; gap: 10px; }
-.logo-ring { width: 26px; height: 26px; border: 1.5px solid var(--accent); border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.logo-dot  { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 2s infinite; }
-@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.35;transform:scale(.65)} }
-.logo-name { font-family: var(--font-mono); font-size: 14px; color: var(--accent); letter-spacing: .13em; }
-.logo-ver  { font-family: var(--font-mono); font-size: 9px;  color: var(--muted); letter-spacing: .15em; text-transform: uppercase; }
-.hdr-right { display: flex; align-items: center; gap: 12px; }
+.hdr-l{display:flex;align-items:center;gap:9px}
+.logo-ring{width:24px;height:24px;border:1.5px solid var(--accent);border-radius:50%;display:flex;align-items:center;justify-content:center}
+.logo-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.6)}}
+.logo-name{font-family:var(--mono);font-size:13px;color:var(--accent);letter-spacing:.14em}
+.logo-sub{font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:.18em;margin-top:1px}
+.hdr-r{display:flex;align-items:center;gap:10px}
 
-/* Precision mode toggle */
-.mode-toggle { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-.mode-btn { padding: 5px 10px; font-family: var(--font-ui); font-size: 10px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; cursor: pointer; border: none; background: transparent; color: var(--muted); transition: all var(--t); }
-.mode-btn.active { background: var(--accent-dim); color: var(--accent); }
-.mode-btn:hover:not(.active) { color: var(--text); }
+/* Mode toggle */
+.mode-toggle{display:flex;border:1px solid var(--border);border-radius:5px;overflow:hidden}
+.mode-btn{padding:4px 9px;font-family:var(--ui);font-size:9px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;border:none;background:transparent;color:var(--muted);transition:all var(--t)}
+.mode-btn.active{background:var(--accent-d);color:var(--accent)}
 
 /* Status */
-.hdr-status { display: flex; align-items: center; gap: 7px; }
-.status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); transition: all var(--t); }
-.status-dot.tracking { background: var(--accent); box-shadow: 0 0 7px var(--accent); animation: blink 1.2s infinite; }
-.status-dot.closed   { background: var(--gold); box-shadow: 0 0 7px var(--gold); animation: none; }
-.status-dot.error    { background: var(--red);  box-shadow: 0 0 7px var(--red);  animation: none; }
-@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.25} }
-#status-label { font-family: var(--font-mono); font-size: 11px; color: var(--muted); letter-spacing: .1em; }
+.hdr-status{display:flex;align-items:center;gap:6px}
+.sdot{width:6px;height:6px;border-radius:50%;background:var(--muted);transition:all var(--t)}
+.sdot.tracking{background:var(--accent);box-shadow:0 0 7px var(--accent);animation:blink 1s infinite}
+.sdot.closed{background:var(--gold);box-shadow:0 0 7px var(--gold)}
+.sdot.error{background:var(--red);box-shadow:0 0 7px var(--red)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+#slabel{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.1em}
 
-/* ── Accuracy strip ── */
-#accuracy-strip {
-  position: fixed; top: 50px; left: 0; right: 0; z-index: 9;
-  display: flex; align-items: center; gap: 10px; padding: 5px 16px;
-  background: var(--bg-panel); backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--border);
-  font-family: var(--font-mono); font-size: 11px;
+/* Accuracy strip */
+#acc-strip{
+  position:fixed;top:46px;left:0;right:0;z-index:9;
+  display:flex;align-items:center;gap:8px;padding:4px 14px;
+  background:var(--bg-panel);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);
+  font-family:var(--mono);font-size:10px
 }
-.acc-label { color: var(--muted); letter-spacing: .1em; flex-shrink: 0; }
-.acc-bar-wrap { flex: 1; height: 4px; background: rgba(255,255,255,0.06); border-radius: 2px; overflow: hidden; }
-.acc-bar-fill { height: 100%; border-radius: 2px; width: 0%; transition: width .6s ease, background .4s ease; }
-.acc-bar-fill.good   { background: var(--accent); }
-.acc-bar-fill.medium { background: var(--gold); }
-.acc-bar-fill.bad    { background: var(--red); }
-#acc-value   { font-size: 11px; min-width: 70px; text-align: right; }
-#acc-quality { font-size: 9px; letter-spacing: .15em; text-transform: uppercase; min-width: 55px; text-align: right; }
-.sig-good   { color: var(--accent); }
-.sig-medium { color: var(--gold); }
-.sig-bad    { color: var(--red); }
+.acc-lbl{color:var(--muted);letter-spacing:.1em;flex-shrink:0;font-size:9px}
+.acc-bw{flex:1;height:3px;background:rgba(255,255,255,0.05);border-radius:2px;overflow:hidden}
+.acc-bf{height:100%;border-radius:2px;width:0;transition:width .5s,background .4s}
+.acc-bf.good{background:var(--accent)}
+.acc-bf.med{background:var(--gold)}
+.acc-bf.bad{background:var(--red)}
+#acc-val{font-size:10px;min-width:62px;text-align:right}
+#acc-q{font-size:8px;letter-spacing:.14em;text-transform:uppercase;min-width:52px;text-align:right}
+.sg{color:var(--accent)}.sm{color:var(--gold)}.sb{color:var(--red)}
+.fstats{display:flex;gap:8px;margin-left:6px;border-left:1px solid var(--border);padding-left:8px}
+.fs{display:flex;align-items:center;gap:3px;font-size:9px;color:var(--muted)}
+.fbd{width:5px;height:5px;border-radius:50%;flex-shrink:0}
+.fbd.a{background:var(--accent)}.fbd.r{background:var(--red)}
 
-.filter-stats { display: flex; gap: 10px; margin-left: 8px; border-left: 1px solid var(--border); padding-left: 10px; }
-.fstat { display: flex; align-items: center; gap: 4px; font-size: 10px; color: var(--muted); }
-.fstat .badge { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
-.fstat .badge.accepted { background: var(--accent); }
-.fstat .badge.rejected { background: var(--red); }
-
-/* ── Main panel ── */
-#panel {
-  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
-  z-index: 10; width: min(420px, calc(100vw - 24px));
-  display: flex; flex-direction: column; gap: 8px;
+/* Main panel */
+#panel{
+  position:fixed;bottom:16px;left:50%;transform:translateX(-50%);
+  z-index:10;width:min(440px,calc(100vw - 20px));
+  display:flex;flex-direction:column;gap:6px
 }
-.metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.mc { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r); padding: 9px 8px; text-align: center; backdrop-filter: blur(16px); transition: border-color var(--t); }
-.mc:hover { border-color: var(--border-hi); }
-.mc-label { font-size: 8px; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
-.mc-value { font-family: var(--font-mono); font-size: 12px; color: var(--accent-bright); white-space: nowrap; }
-.mc-value.dim { color: var(--muted); }
 
-.coords-strip { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r); padding: 7px 12px; backdrop-filter: blur(16px); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.cs-label { font-size: 8px; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); flex-shrink: 0; }
-#coords-val { font-family: var(--font-mono); font-size: 11px; color: var(--accent-bright); }
-#kalman-badge { font-size: 8px; padding: 2px 6px; border-radius: 3px; letter-spacing: .1em; text-transform: uppercase; flex-shrink: 0; background: rgba(167,139,250,0.15); border: 1px solid rgba(167,139,250,0.3); color: var(--purple); }
+/* Metrics */
+.mgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.mc{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:8px 7px;text-align:center;backdrop-filter:blur(16px)}
+.mc-l{font-size:7px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.mc-v{font-family:var(--mono);font-size:11px;color:var(--accent-b)}
+.mc-v.dim{color:var(--muted)}
 
-/* ── Area card ── */
-#area-card { background: var(--bg-card); border: 1px solid rgba(0,210,110,.3); border-radius: var(--r); padding: 11px 14px; backdrop-filter: blur(16px); display: none; animation: slideUp .35s ease; }
-#area-card.visible { display: block; }
-@keyframes slideUp { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
-.area-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; }
-.area-title { font-size: 9px; letter-spacing: .2em; text-transform: uppercase; color: var(--accent); }
-.area-confidence { font-size: 9px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-.area-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
-.area-item { text-align: center; }
-.area-val  { font-family: var(--font-mono); font-size: 14px; color: var(--accent-bright); display: block; }
-.area-unit { font-size: 8px; color: var(--muted); letter-spacing: .12em; text-transform: uppercase; }
+/* Coords */
+.cstrip{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:6px 11px;backdrop-filter:blur(16px);display:flex;align-items:center;justify-content:space-between;gap:6px}
+.cs-l{font-size:7px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);flex-shrink:0}
+#cval{font-family:var(--mono);font-size:10px;color:var(--accent-b)}
+#kbadge{font-size:7px;padding:2px 5px;border-radius:3px;letter-spacing:.1em;text-transform:uppercase;background:rgba(176,143,247,0.13);border:1px solid rgba(176,143,247,0.28);color:var(--purple);flex-shrink:0}
 
-/* ── Buttons ── */
-.btn-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.cb {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  padding: 11px 6px; border-radius: var(--r); border: 1px solid var(--border);
-  background: var(--bg-card); color: var(--text); cursor: pointer;
-  font-family: var(--font-ui); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
-  transition: all var(--t); backdrop-filter: blur(16px); position: relative; overflow: hidden;
+/* Area card */
+#area-card{background:var(--bg-card);border:1px solid rgba(0,200,120,.28);border-radius:var(--r);padding:10px 13px;backdrop-filter:blur(16px);display:none;animation:slideUp .3s ease}
+#area-card.vis{display:block}
+@keyframes slideUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.a-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.a-title{font-size:8px;letter-spacing:.2em;text-transform:uppercase;color:var(--accent)}
+.a-conf{font-size:8px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.agrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.ai{text-align:center}
+.av{font-family:var(--mono);font-size:15px;color:var(--accent-b);display:block}
+.au{font-size:7px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase}
+
+/* Perimeter row */
+.perim-row{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:7px;padding-top:7px;border-top:1px solid var(--border)}
+.pr-item{text-align:center}
+.pr-val{font-family:var(--mono);font-size:11px;color:var(--accent-b)}
+.pr-lbl{font-size:7px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase}
+
+/* Buttons */
+.brow{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.cb{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  padding:10px 5px;border-radius:var(--r);border:1px solid var(--border);
+  background:var(--bg-card);color:var(--text);cursor:pointer;
+  font-family:var(--ui);font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  transition:all var(--t);backdrop-filter:blur(16px);position:relative;overflow:hidden
 }
-.cb::before { content:''; position:absolute; inset:0; opacity:0; background: var(--accent-dim); transition: opacity var(--t); }
-.cb:hover:not(:disabled)::before { opacity: 1; }
-.cb:hover:not(:disabled) { border-color: var(--border-hi); }
-.cb:active:not(:disabled) { transform: scale(.96); }
-.cb:disabled { opacity: .3; cursor: not-allowed; }
-.cb .ico { font-size: 16px; line-height: 1; }
-#btn-start { border-color: rgba(0,210,110,.32); color: var(--accent); }
-#btn-start:hover:not(:disabled) { border-color: var(--accent); }
-#btn-stop  { border-color: rgba(255,77,109,.32); color: var(--red); }
-#btn-stop:hover:not(:disabled)  { border-color: var(--red); }
-#btn-undo  { border-color: rgba(240,180,41,.28); color: var(--gold); }
-#btn-undo:hover:not(:disabled)  { border-color: var(--gold); }
-.export-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.cb.sm { padding: 8px 6px; font-size: 9px; gap: 2px; flex-direction: row; }
-.cb.sm .ico { font-size: 13px; }
+.cb::before{content:'';position:absolute;inset:0;opacity:0;background:var(--accent-d);transition:opacity var(--t)}
+.cb:hover:not(:disabled)::before{opacity:1}
+.cb:hover:not(:disabled){border-color:var(--border-hi)}
+.cb:active:not(:disabled){transform:scale(.95)}
+.cb:disabled{opacity:.28;cursor:not-allowed}
+.ico{font-size:15px;line-height:1}
+#bs{border-color:rgba(0,200,120,.3);color:var(--accent)}
+#bs:hover:not(:disabled){border-color:var(--accent)}
+#bx{border-color:rgba(255,61,90,.28);color:var(--red)}
+#bx:hover:not(:disabled){border-color:var(--red)}
+#bu{border-color:rgba(245,183,49,.25);color:var(--gold)}
+#bu:hover:not(:disabled){border-color:var(--gold)}
 
-/* ── Toast ── */
-#toast { position: fixed; top: 96px; left: 50%; transform: translateX(-50%) translateY(-10px); z-index: 20; background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px; padding: 7px 16px; font-family: var(--font-mono); font-size: 11px; color: var(--text); pointer-events: none; opacity: 0; transition: all .28s ease; white-space: nowrap; }
-#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-#toast.ok   { border-color: var(--accent); color: var(--accent); }
-#toast.warn { border-color: var(--gold); color: var(--gold); }
-#toast.err  { border-color: var(--red); color: var(--red); }
+/* Export grid — 3 buttons */
+.export-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px}
+.cb.sm{padding:7px 5px;font-size:8px;gap:2px;flex-direction:row}
+.cb.sm .ico{font-size:12px}
 
-/* ── Debug panel ── */
-#debug-toggle { position: fixed; top: 96px; right: 12px; z-index: 10; background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; padding: 5px 9px; font-family: var(--font-mono); font-size: 10px; color: var(--muted); cursor: pointer; transition: all var(--t); letter-spacing: .08em; }
-#debug-toggle:hover { border-color: var(--border-hi); color: var(--text); }
-#debug-panel { position: fixed; top: 124px; right: 12px; z-index: 10; width: 220px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r); padding: 12px; font-family: var(--font-mono); font-size: 10px; color: var(--muted); display: none; line-height: 1.9; letter-spacing: .06em; }
-#debug-panel.open { display: block; }
-.dbg-row { display: flex; justify-content: space-between; }
-.dbg-val  { color: var(--accent-bright); }
-.dbg-sep  { border-top: 1px solid var(--border); margin: 6px 0; }
+/* Toast */
+#toast{position:fixed;top:86px;left:50%;transform:translateX(-50%) translateY(-8px);z-index:20;background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:6px 14px;font-family:var(--mono);font-size:10px;color:var(--text);pointer-events:none;opacity:0;transition:all .24s ease;white-space:nowrap}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#toast.ok{border-color:var(--accent);color:var(--accent)}
+#toast.warn{border-color:var(--gold);color:var(--gold)}
+#toast.err{border-color:var(--red);color:var(--red)}
 
-/* ── Permission overlay ── */
-#perm-overlay { position: fixed; inset: 0; z-index: 100; background: rgba(4,6,10,.96); backdrop-filter: blur(10px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 32px; text-align: center; }
-#perm-overlay.hidden { display: none; }
-.perm-icon  { font-size: 44px; }
-.perm-title { font-family: var(--font-mono); font-size: 18px; color: var(--accent); letter-spacing: .12em; }
-.perm-desc  { font-family: var(--font-body); font-size: 13px; color: var(--muted); max-width: 300px; line-height: 1.65; }
-.perm-primary { padding: 11px 30px; background: var(--accent-dim); border: 1px solid var(--accent); border-radius: var(--r); color: var(--accent); font-family: var(--font-ui); font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; cursor: pointer; transition: all var(--t); }
-.perm-primary:hover { background: rgba(0,210,110,.25); }
-.perm-skip { background: none; border: none; color: var(--muted); font-family: var(--font-body); font-size: 12px; cursor: pointer; text-decoration: underline; }
+/* Debug */
+#dbt{position:fixed;top:82px;right:10px;z-index:10;background:var(--bg-card);border:1px solid var(--border);border-radius:5px;padding:4px 8px;font-family:var(--mono);font-size:9px;color:var(--muted);cursor:pointer;letter-spacing:.07em}
+#dbp{position:fixed;top:108px;right:10px;z-index:10;width:210px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:10px;font-family:var(--mono);font-size:9px;color:var(--muted);display:none;line-height:2;letter-spacing:.06em}
+#dbp.open{display:block}
+.dr{display:flex;justify-content:space-between}
+.dv{color:var(--accent-b)}
+.ds{border-top:1px solid var(--border);margin:5px 0}
 
-/* ── Responsive ── */
-@media (max-width: 420px) {
-  .metrics-grid { grid-template-columns: repeat(2, 1fr); }
-  .filter-stats { display: none; }
-  #debug-toggle, #debug-panel { display: none !important; }
+/* Perm overlay */
+#perm{position:fixed;inset:0;z-index:100;background:rgba(3,5,8,.97);backdrop-filter:blur(12px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:28px;text-align:center}
+#perm.hidden{display:none}
+.pi{font-size:40px}
+.pt{font-family:var(--mono);font-size:16px;color:var(--accent);letter-spacing:.14em}
+.pd{font-family:var(--body);font-size:12px;color:var(--muted);max-width:280px;line-height:1.7}
+.pp{padding:10px 26px;background:var(--accent-d);border:1px solid var(--accent);border-radius:var(--r);color:var(--accent);font-family:var(--ui);font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;transition:all var(--t)}
+.ps{background:none;border:none;color:var(--muted);font-family:var(--body);font-size:11px;cursor:pointer;text-decoration:underline}
+
+@media(max-width:420px){
+  .mgrid{grid-template-columns:repeat(2,1fr)}
+  .fstats{display:none}
+  #dbt,#dbp{display:none!important}
 }
-  </style>
+</style>
 </head>
 <body>
 
 <div id="scan" aria-hidden="true"></div>
-<div id="map" role="application" aria-label="Geospatial tracking map"></div>
+<div id="map"></div>
 
 <!-- Permission overlay -->
-<div id="perm-overlay" role="dialog" aria-labelledby="pt" aria-describedby="pd">
-  <div class="perm-icon" aria-hidden="true">📡</div>
-  <div class="perm-title" id="pt">LOCATION ACCESS</div>
-  <div class="perm-desc" id="pd">GeoTrack Pro uses your GPS for survey-level precision measurement. Kalman filtering, noise rejection, and geodesic math run entirely on-device.</div>
-  <button class="perm-primary" id="btn-grant">Enable GPS</button>
-  <button class="perm-skip"    id="btn-skip">Use default location</button>
+<div id="perm" role="dialog">
+  <div class="pi">📡</div>
+  <div class="pt">LOCATION ACCESS</div>
+  <div class="pd">GeoTrack Pro v3 uses GPS with Kalman filtering for survey-grade precision. Exports KML and Shapefile (SHP/DBF/PRJ). All processing is on-device.</div>
+  <button class="pp" id="btn-grant">Enable GPS</button>
+  <button class="ps" id="btn-skip">Use default location (New Delhi)</button>
 </div>
 
 <!-- Header -->
 <header id="header">
-  <div class="hdr-left">
+  <div class="hdr-l">
     <div class="logo-ring"><div class="logo-dot"></div></div>
     <div>
       <div class="logo-name">GEOTRACK PRO</div>
-      <div class="logo-ver">Ultra-Precision Engine v2</div>
+      <div class="logo-sub">SURVEY EXPORT EDITION v3</div>
     </div>
   </div>
-  <div class="hdr-right">
-    <div class="mode-toggle" role="group" aria-label="Precision mode">
-      <button class="mode-btn"        id="mode-normal" aria-pressed="false">Normal</button>
-      <button class="mode-btn active" id="mode-hi"     aria-pressed="true">Hi-Prec</button>
+  <div class="hdr-r">
+    <div class="mode-toggle">
+      <button class="mode-btn" id="mode-n">Normal</button>
+      <button class="mode-btn active" id="mode-h">Hi-Prec</button>
     </div>
-    <div class="hdr-status" aria-live="polite">
-      <div class="status-dot" id="sdot"></div>
-      <span id="status-label">IDLE</span>
+    <div class="hdr-status">
+      <div class="sdot" id="sdot"></div>
+      <span id="slabel">IDLE</span>
     </div>
   </div>
 </header>
 
 <!-- Accuracy strip -->
-<div id="accuracy-strip" aria-live="polite" aria-label="GPS accuracy">
-  <span class="acc-label">GPS ACC</span>
-  <div class="acc-bar-wrap"><div class="acc-bar-fill" id="acc-bar"></div></div>
-  <span id="acc-value"   class="sig-bad">— m</span>
-  <span id="acc-quality" class="sig-bad">NO FIX</span>
-  <div class="filter-stats">
-    <div class="fstat"><div class="badge accepted"></div><span id="pts-accepted">0</span>&nbsp;acc</div>
-    <div class="fstat"><div class="badge rejected"></div><span id="pts-rejected">0</span>&nbsp;rej</div>
+<div id="acc-strip">
+  <span class="acc-lbl">GPS ACC</span>
+  <div class="acc-bw"><div class="acc-bf" id="acc-bar"></div></div>
+  <span id="acc-val" class="sb">— m</span>
+  <span id="acc-q" class="sb">NO FIX</span>
+  <div class="fstats">
+    <div class="fs"><div class="fbd a"></div><span id="pts-a">0</span>&nbsp;acc</div>
+    <div class="fs"><div class="fbd r"></div><span id="pts-r">0</span>&nbsp;rej</div>
   </div>
 </div>
 
-<!-- Debug panel -->
-<button id="debug-toggle" aria-expanded="false" aria-controls="debug-panel">[DBG]</button>
-<div id="debug-panel" role="complementary" aria-label="Debug info">
-  <div class="dbg-row"><span>Raw pts</span>      <span class="dbg-val" id="dbg-raw">0</span></div>
-  <div class="dbg-row"><span>Filtered</span>     <span class="dbg-val" id="dbg-filtered">0</span></div>
-  <div class="dbg-row"><span>Smoothed</span>     <span class="dbg-val" id="dbg-smoothed">0</span></div>
-  <div class="dbg-row"><span>Kalman σ²</span>    <span class="dbg-val" id="dbg-kvar">—</span></div>
-  <div class="dbg-row"><span>Last speed</span>   <span class="dbg-val" id="dbg-speed">—</span></div>
-  <div class="dbg-row"><span>Last angle</span>   <span class="dbg-val" id="dbg-angle">—</span></div>
-  <div class="dbg-sep"></div>
-  <div class="dbg-row"><span>Mode</span>         <span class="dbg-val" id="dbg-mode">HI-PREC</span></div>
-  <div class="dbg-row"><span>Acc filter</span>   <span class="dbg-val" id="dbg-accfilter">≤ 10m</span></div>
-  <div class="dbg-row"><span>Speed cap</span>    <span class="dbg-val" id="dbg-spdlimit">10 m/s</span></div>
-  <div class="dbg-row"><span>Spike θ</span>      <span class="dbg-val" id="dbg-spikeangle">130°</span></div>
+<!-- Debug -->
+<button id="dbt">[DBG]</button>
+<div id="dbp">
+  <div class="dr"><span>Raw pts</span>    <span class="dv" id="d-raw">0</span></div>
+  <div class="dr"><span>Filtered</span>   <span class="dv" id="d-filt">0</span></div>
+  <div class="dr"><span>Kalman σ²</span>  <span class="dv" id="d-kvar">—</span></div>
+  <div class="dr"><span>Speed</span>      <span class="dv" id="d-spd">—</span></div>
+  <div class="dr"><span>Turn °</span>     <span class="dv" id="d-ang">—</span></div>
+  <div class="dr"><span>Median Δ</span>   <span class="dv" id="d-med">—</span></div>
+  <div class="ds"></div>
+  <div class="dr"><span>Mode</span>       <span class="dv" id="d-mode">HI-PREC</span></div>
+  <div class="dr"><span>Acc filter</span> <span class="dv" id="d-acc">≤10m</span></div>
+  <div class="dr"><span>Speed cap</span>  <span class="dv" id="d-scap">10m/s</span></div>
+  <div class="dr"><span>Spike θ</span>    <span class="dv" id="d-spi">130°</span></div>
 </div>
 
 <!-- Main panel -->
-<section id="panel" aria-label="Tracking controls">
-  <div class="metrics-grid" role="group" aria-label="Live metrics">
-    <div class="mc"><div class="mc-label">Points</div>  <div class="mc-value" id="m-pts">0</div></div>
-    <div class="mc"><div class="mc-label">Distance</div><div class="mc-value" id="m-dist">0 m</div></div>
-    <div class="mc"><div class="mc-label">Est. Time</div><div class="mc-value dim" id="m-time">—</div></div>
-    <div class="mc"><div class="mc-label">Segments</div><div class="mc-value dim" id="m-segs">0</div></div>
+<section id="panel">
+  <div class="mgrid">
+    <div class="mc"><div class="mc-l">Points</div>  <div class="mc-v" id="m-pts">0</div></div>
+    <div class="mc"><div class="mc-l">Distance</div><div class="mc-v" id="m-dst">0 m</div></div>
+    <div class="mc"><div class="mc-l">Est. Walk</div><div class="mc-v dim" id="m-time">—</div></div>
+    <div class="mc"><div class="mc-l">Segments</div><div class="mc-v dim" id="m-seg">0</div></div>
   </div>
 
-  <div class="coords-strip" aria-label="Current coordinates">
-    <span class="cs-label">COORDS</span>
-    <span id="coords-val" aria-live="polite">Waiting for GPS…</span>
-    <span id="kalman-badge">KALMAN ✓</span>
+  <div class="cstrip">
+    <span class="cs-l">COORDS</span>
+    <span id="cval">Waiting for GPS…</span>
+    <span id="kbadge">KALMAN ✓</span>
   </div>
 
-  <div id="area-card" role="region" aria-label="Calculated area">
-    <div class="area-hdr">
-      <div class="area-title">◈ AREA CALCULATED</div>
-      <div class="area-confidence" id="area-conf"></div>
+  <div id="area-card">
+    <div class="a-hdr">
+      <div class="a-title">◈ AREA RESULT</div>
+      <div class="a-conf" id="a-conf"></div>
     </div>
-    <div class="area-grid">
-      <div class="area-item"><span class="area-val" id="a-sqm">—</span><span class="area-unit">sq meters</span></div>
-      <div class="area-item"><span class="area-val" id="a-ha">—</span><span class="area-unit">hectares</span></div>
-      <div class="area-item"><span class="area-val" id="a-sqkm">—</span><span class="area-unit">sq km</span></div>
+    <div class="agrid">
+      <div class="ai"><span class="av" id="a-ha">—</span><span class="au">hectares</span></div>
+      <div class="ai"><span class="av" id="a-sqm">—</span><span class="au">sq metres</span></div>
+      <div class="ai"><span class="av" id="a-sqkm">—</span><span class="au">sq km</span></div>
+    </div>
+    <div class="perim-row">
+      <div class="pr-item"><div class="pr-val" id="p-perim">—</div><div class="pr-lbl">Perimeter (m)</div></div>
+      <div class="pr-item"><div class="pr-val" id="p-pts">—</div><div class="pr-lbl">Boundary pts</div></div>
+      <div class="pr-item"><div class="pr-val" id="p-acc">—</div><div class="pr-lbl">Avg GPS acc</div></div>
     </div>
   </div>
 
-  <div class="btn-row" role="group" aria-label="Tracking actions">
-    <button class="cb" id="btn-start" aria-label="Start tracking"><span class="ico">▶</span>Start</button>
-    <button class="cb" id="btn-stop"  aria-label="Stop tracking" disabled><span class="ico">■</span>Stop</button>
-    <button class="cb" id="btn-undo"  aria-label="Undo last point" disabled><span class="ico">↩</span>Undo</button>
-    <button class="cb" id="btn-reset" aria-label="Reset"><span class="ico">⟳</span>Reset</button>
+  <div class="brow">
+    <button class="cb" id="bs"><span class="ico">▶</span>Start</button>
+    <button class="cb" id="bx" disabled><span class="ico">■</span>Stop</button>
+    <button class="cb" id="bu" disabled><span class="ico">↩</span>Undo</button>
+    <button class="cb" id="br"><span class="ico">⟳</span>Reset</button>
   </div>
 
   <div class="export-row">
-    <button class="cb sm" id="btn-export-raw"   disabled aria-label="Export raw GeoJSON"><span class="ico">⬇</span>&nbsp;Raw GeoJSON</button>
-    <button class="cb sm" id="btn-export-clean" disabled aria-label="Export clean GeoJSON"><span class="ico">⬇</span>&nbsp;Clean GeoJSON</button>
+    <button class="cb sm" id="bek" disabled><span class="ico">🌍</span>&nbsp;KML</button>
+    <button class="cb sm" id="bes" disabled><span class="ico">📦</span>&nbsp;Shapefile</button>
+    <button class="cb sm" id="bej" disabled><span class="ico">⬇</span>&nbsp;GeoJSON</button>
   </div>
 </section>
 
-<div id="toast" role="status" aria-live="assertive"></div>
+<div id="toast" role="status"></div>
 
-<!-- Leaflet + Turf -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Turf.js/6.5.0/turf.min.js"></script>
 
 <script>
-/* ═══════════════════════════════════════════════════════════════════
- *  app.js  —  GeoTrack Pro  |  Ultra-Precision GPS Engine
- *
- *  Internal modules (IIFE namespace pattern):
- *    GEO      — geodesic math only (Haversine, bearing, angle, interpolation)
- *    KALMAN   — 1-D Kalman filter factory
- *    FILTER   — GPS noise rejection pipeline (4 gates)
- *    SMOOTHER — weighted moving-average path smoothing
- *    INTERP   — linear point interpolation for path density
- *    MAP      — Leaflet layer management
- *    TRACKER  — geolocation state machine + processing pipeline
- *    UI       — DOM updates / feedback (no business logic)
- *    APP      — bootstrap & wiring
- * ═══════════════════════════════════════════════════════════════════ */
+/* ═══════════════════════════════════════════════════════════
+ *  GeoTrack Pro v3  —  Survey Export Edition
+ *  Exports: KML · Shapefile (SHP+DBF+PRJ in ZIP) · GeoJSON
+ *  Accuracy: Median pre-filter + Kalman + 4-gate rejection
+ * ═══════════════════════════════════════════════════════════ */
 (function GeoTrackPro() {
-  'use strict';
+'use strict';
 
-  /* ──────────────────────────────────────────────────────────────
-   *  CONFIG  — per-mode tuning parameters
-   * ────────────────────────────────────────────────────────────── */
-  const MODES = {
-    normal: {
-      label:         'NORMAL',
-      accuracyMax:   20,    // metres — reject fixes noisier than this
-      minDist:        3,    // metres — ignore movement smaller than this (jitter)
-      maxSpeed:      15,    // m/s   — reject teleport jumps (cycling ~8, running ~5)
-      spikeAngle:   150,    // degrees — direction change > this = spike (straight = 180)
-      smoothWindow:   3,    // weighted-average window (odd integer)
-      interpSteps:    3,    // linear interpolation steps between consecutive points
-      loopThreshold: 15,    // metres — auto-close polygon when within this of start
-      debounceMs:   300,    // UI update debounce in milliseconds
-      kalmanR:       4.0,   // Kalman measurement noise variance (larger = smoother, less responsive)
-      kalmanQ:       0.5,   // Kalman process noise variance
-    },
-    hiprec: {
-      label:         'HI-PREC',
-      accuracyMax:   10,
-      minDist:        2,
-      maxSpeed:      10,    // strict for walking land surveys
-      spikeAngle:   130,    // tighter — reject shallower spikes too
-      smoothWindow:   5,
-      interpSteps:    7,    // denser path for better Turf.js area accuracy
-      loopThreshold: 10,
-      debounceMs:   150,
-      kalmanR:       2.0,   // trust GPS more in hi-prec mode
-      kalmanQ:       0.3,
-    },
-  };
+/* ── MODES ── */
+const MODES = {
+  normal: { label:'NORMAL',  accMax:20, minDist:3,  maxSpd:15, spike:150, smoothW:3, interp:3,  loop:15, debMs:300, kR:4,   kQ:0.5, medW:3 },
+  hiprec: { label:'HI-PREC', accMax:10, minDist:2,  maxSpd:10, spike:130, smoothW:5, interp:7,  loop:10, debMs:150, kR:2,   kQ:0.3, medW:5 },
+};
+const EARTH = 6371000;
+const WALK  = 1.4;
 
-  const EARTH_R    = 6371000;   // metres
-  const WALK_SPEED = 1.4;       // m/s (for ETA estimate)
-  const PATH_COLOR = '#00d26e';
+/* ── STATE ── */
+const S = {
+  mode:'hiprec', tracking:false, closed:false, watchId:null,
+  rawPts:[], filtPts:[], renderPts:[],
+  startPt:null, dist:0, accepted:0, rejected:0, _deb:null, lastAcc:null,
+  medBufLat:[], medBufLng:[], // for median pre-filter
+};
 
-  /* ──────────────────────────────────────────────────────────────
-   *  STATE  — single source of truth, never read directly by UI
-   * ────────────────────────────────────────────────────────────── */
-  const STATE = {
-    mode:          'hiprec',
-    isTracking:    false,
-    isClosed:      false,
-    watchId:       null,
+/* ══════════════════════════════════════
+ *  GEO — pure geodesic math
+ * ══════════════════════════════════════ */
+const GEO = (() => {
+  const toR = x => x * Math.PI / 180;
 
-    rawPoints:      [],    // [{lat,lng,acc,ts}]  — never modified after push
-    filteredPoints: [],    // [{lat,lng,acc,ts}]  — noise-rejected
-    renderPoints:   [],    // [[lng,lat], …]      — smoothed + interpolated
+  function haversine(la1,lo1,la2,lo2) {
+    const f1=toR(la1),f2=toR(la2),df=toR(la2-la1),dl=toR(lo2-lo1);
+    const a=Math.sin(df/2)**2+Math.cos(f1)*Math.cos(f2)*Math.sin(dl/2)**2;
+    return 2*EARTH*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+  }
 
-    startPoint:    null,   // [lng,lat]
-    totalDist:     0,      // metres (incremental — never full-recompute during tracking)
-    accepted:      0,
-    rejected:      0,
-    _debounce:     null,
-    lastAccuracy:  null,
-  };
+  function bearing(la1,lo1,la2,lo2) {
+    const f1=toR(la1),f2=toR(la2),dl=toR(lo2-lo1);
+    return (Math.atan2(Math.sin(dl)*Math.cos(f2),Math.cos(f1)*Math.sin(f2)-Math.sin(f1)*Math.cos(f2)*Math.cos(dl))*180/Math.PI+360)%360;
+  }
 
-  /* ──────────────────────────────────────────────────────────────
-   *  GEO MODULE  —  pure geodesic math, zero side-effects
-   * ────────────────────────────────────────────────────────────── */
-  const GEO = (() => {
+  function angleBetween(la,loa,lb,lob,lc,loc) {
+    const b1=bearing(la,loa,lb,lob), b2=bearing(lb,lob,lc,loc);
+    const d=Math.abs(b2-b1);
+    return d>180?360-d:d;
+  }
 
-    /**
-     * Haversine great-circle distance between two WGS-84 points.
-     * Returns metres.  Uses the spherical law of haversines.
-     */
-    function haversine(lat1, lng1, lat2, lng2) {
-      const toRad = x => x * Math.PI / 180;
-      const φ1 = toRad(lat1), φ2 = toRad(lat2);
-      const Δφ = toRad(lat2 - lat1);
-      const Δλ = toRad(lng2 - lng1);
-      const a  = Math.sin(Δφ / 2) ** 2 + Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
-      return 2 * EARTH_R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  function interpolate(la1,lo1,la2,lo2,steps) {
+    const r=[];
+    for(let i=1;i<steps;i++){const t=i/steps;r.push({lat:la1+(la2-la1)*t,lng:lo1+(lo2-lo1)*t})}
+    return r;
+  }
+
+  // Compute perimeter of a closed polygon from filtPts
+  function perimeter(pts) {
+    if(pts.length<2) return 0;
+    let p=0;
+    for(let i=0;i<pts.length-1;i++) p+=haversine(pts[i].lat,pts[i].lng,pts[i+1].lat,pts[i+1].lng);
+    p+=haversine(pts[pts.length-1].lat,pts[pts.length-1].lng,pts[0].lat,pts[0].lng);
+    return p;
+  }
+
+  return {haversine,bearing,angleBetween,interpolate,perimeter};
+})();
+
+/* ══════════════════════════════════════
+ *  MEDIAN  — sliding median pre-filter
+ *  Removes outlier spikes before Kalman
+ * ══════════════════════════════════════ */
+const MEDIAN = (() => {
+  function _med(arr) {
+    const s=[...arr].sort((a,b)=>a-b);
+    const m=Math.floor(s.length/2);
+    return s.length%2?s[m]:(s[m-1]+s[m])/2;
+  }
+  function push(val, buf, maxW) {
+    buf.push(val);
+    if(buf.length>maxW) buf.shift();
+    return _med(buf);
+  }
+  return {push};
+})();
+
+/* ══════════════════════════════════════
+ *  KALMAN — 1-D Kalman filter factory
+ * ══════════════════════════════════════ */
+const KALMAN = (() => {
+  function create(R=3,Q=0.5) {
+    let x=null, P=1;
+    return {
+      update(z) {
+        if(x===null){x=z;return z}
+        const Pp=P+Q, K=Pp/(Pp+R);
+        x+=K*(z-x); P=(1-K)*Pp;
+        return x;
+      },
+      get variance(){return P},
+      reset(){x=null;P=1},
+    };
+  }
+  return {create};
+})();
+
+/* ══════════════════════════════════════
+ *  FILTER — 4-gate noise rejection
+ * ══════════════════════════════════════ */
+const FILTER = (() => {
+  function _rej(){S.rejected++;_sync();return false}
+  function _sync(){
+    const a=document.getElementById('pts-a'),r=document.getElementById('pts-r');
+    if(a)a.textContent=S.accepted;if(r)r.textContent=S.rejected;
+  }
+  function accept(pt,prev,cfg){
+    if(pt.acc>cfg.accMax) return _rej();
+    if(!prev) return true;
+    const d=GEO.haversine(prev.lat,prev.lng,pt.lat,pt.lng);
+    const dt=Math.max((pt.ts-prev.ts)/1000,.001);
+    if(d<cfg.minDist) return _rej();
+    const spd=d/dt;
+    UI.d('spd',`${spd.toFixed(1)} m/s`);
+    if(spd>cfg.maxSpd) return _rej();
+    return true;
+  }
+  function keepMid(a,b,c,cfg){
+    const t=GEO.angleBetween(a.lat,a.lng,b.lat,b.lng,c.lat,c.lng);
+    UI.d('ang',`${t.toFixed(1)}°`);
+    if(t>cfg.spike) return _rej();
+    return true;
+  }
+  return {accept,keepMid,sync:_sync};
+})();
+
+/* ══════════════════════════════════════
+ *  SMOOTHER — weighted triangle kernel
+ * ══════════════════════════════════════ */
+const SMOOTHER = (() => {
+  function smooth(pts,w){
+    if(pts.length<w||w<3) return pts;
+    const h=Math.floor(w/2);
+    const wts=Array.from({length:w},(_,i)=>h+1-Math.abs(i-h));
+    const ws=wts.reduce((a,b)=>a+b,0);
+    return pts.map((p,i)=>{
+      if(i<h||i>=pts.length-h) return p;
+      let sl=0,sg=0;
+      for(let j=0;j<w;j++){sl+=pts[i-h+j].lat*wts[j];sg+=pts[i-h+j].lng*wts[j]}
+      return {lat:sl/ws,lng:sg/ws};
+    });
+  }
+  return {smooth};
+})();
+
+/* ══════════════════════════════════════
+ *  INTERP — linear interpolation
+ * ══════════════════════════════════════ */
+const INTERP = (() => {
+  function expand(pts,steps){
+    if(pts.length<2||steps<=1) return pts;
+    const r=[pts[0]];
+    for(let i=0;i<pts.length-1;i++){
+      const a=pts[i],b=pts[i+1];
+      r.push(...GEO.interpolate(a.lat,a.lng,b.lat,b.lng,steps),b);
+    }
+    return r;
+  }
+  return {expand};
+})();
+
+/* ══════════════════════════════════════
+ *  MAP — Leaflet layer management
+ * ══════════════════════════════════════ */
+const MAP = (() => {
+  let map,poly,polyg,smk,lmk,acir;
+  function _icon(c,r=7){
+    const d=r*2+6;
+    return L.divIcon({className:'',iconSize:[d,d],iconAnchor:[d/2,d/2],
+      html:`<svg width="${d}" height="${d}" viewBox="0 0 ${d} ${d}" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="${d/2}" cy="${d/2}" r="${r}" fill="${c}" fill-opacity=".18"/>
+        <circle cx="${d/2}" cy="${d/2}" r="${r/2}" fill="${c}"/></svg>`});
+  }
+  function _startIcon(){
+    return L.divIcon({className:'',iconSize:[28,28],iconAnchor:[14,14],
+      html:`<svg width="28" height="28" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="14" cy="14" r="11" fill="none" stroke="#00c878" stroke-width="1.5" stroke-dasharray="4 2" opacity=".8"/>
+        <circle cx="14" cy="14" r="4" fill="#00c878"/></svg>`});
+  }
+  function init(lat,lng){
+    map=L.map('map',{center:[lat,lng],zoom:17,zoomControl:true});
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+      attribution:'© <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>',maxZoom:19
+    }).addTo(map);
+  }
+  function updatePath(rp){
+    const ll=rp.map(([g,a])=>[a,g]);
+    if(poly) map.removeLayer(poly);
+    if(ll.length<2) return;
+    poly=L.polyline(ll,{color:'#00c878',weight:2.5,opacity:.85,lineJoin:'round',lineCap:'round'}).addTo(map);
+  }
+  function updatePolygon(rp){
+    if(polyg) map.removeLayer(polyg);
+    const ll=rp.map(([g,a])=>[a,g]);
+    polyg=L.polygon(ll,{color:'#00c878',weight:1.8,opacity:.75,fillColor:'#00c878',fillOpacity:.08}).addTo(map);
+  }
+  function placeStart(lat,lng){
+    if(smk) map.removeLayer(smk);
+    smk=L.marker([lat,lng],{icon:_startIcon(),zIndexOffset:100}).addTo(map).bindTooltip('Start Point');
+  }
+  function moveLive(lat,lng,acc){
+    const ll=[lat,lng];
+    if(!lmk) lmk=L.marker(ll,{icon:_icon('#ffffff',5),zIndexOffset:200}).addTo(map);
+    else lmk.setLatLng(ll);
+    if(acir) map.removeLayer(acir);
+    if(acc&&acc<40) acir=L.circle(ll,{radius:acc,color:'#00c878',fillColor:'#00c878',fillOpacity:.03,weight:1,opacity:.25,dashArray:'3 4'}).addTo(map);
+  }
+  function panTo(lat,lng){map.panTo([lat,lng],{animate:true,duration:.35})}
+  function fitBounds(rp){if(rp.length>1) map.fitBounds(L.latLngBounds(rp.map(([g,a])=>[a,g])),{padding:[44,44]})}
+  function clear(){[poly,polyg,smk,lmk,acir].forEach(l=>{if(l)map.removeLayer(l)});poly=polyg=smk=lmk=acir=null}
+  return {init,updatePath,updatePolygon,placeStart,moveLive,panTo,fitBounds,clear};
+})();
+
+/* ══════════════════════════════════════
+ *  EXPORT — KML, Shapefile, GeoJSON
+ * ══════════════════════════════════════ */
+const EXPORT = (() => {
+
+  /* ── KML ── */
+  function buildKML(sqm) {
+    const pts=S.filtPts;
+    const perim=GEO.perimeter(pts);
+    const now=new Date().toISOString();
+    const coordStr = (arr,close=false) => {
+      let s=arr.map(p=>`${p.lng.toFixed(8)},${p.lat.toFixed(8)},0`).join('\n          ');
+      if(close&&arr.length>0) s+=`\n          ${arr[0].lng.toFixed(8)},${arr[0].lat.toFixed(8)},0`;
+      return s;
+    };
+    const ha=(sqm/10000).toFixed(5), sqkm=(sqm/1e6).toFixed(7);
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"
+     xmlns:gx="http://www.google.com/kml/ext/2.2">
+  <Document>
+    <name>GeoTrack Pro Survey — ${now}</name>
+    <description>
+      Area: ${ha} ha (${sqm.toFixed(2)} m²)
+      Perimeter: ${perim.toFixed(2)} m
+      Points: ${pts.length}
+      Mode: ${S.mode.toUpperCase()}
+      Exported: ${now}
+    </description>
+
+    <!-- Styles -->
+    <Style id="polyStyle">
+      <LineStyle><color>ff78c800</color><width>2.5</width></LineStyle>
+      <PolyStyle><color>1a78c800</color><fill>1</fill><outline>1</outline></PolyStyle>
+    </Style>
+    <Style id="pathStyle">
+      <LineStyle><color>ff78c800</color><width>2</width></LineStyle>
+    </Style>
+    <Style id="startStyle">
+      <IconStyle>
+        <color>ff00ff78</color>
+        <scale>0.9</scale>
+        <Icon><href>http://maps.google.com/mapfiles/kml/pushpin/grn-pushpin.png</href></Icon>
+      </IconStyle>
+    </Style>
+
+    <!-- Boundary polygon -->
+    <Placemark>
+      <name>Survey Area</name>
+      <description>
+        Area: ${ha} hectares
+        Area: ${sqm.toFixed(2)} sq metres
+        Area: ${sqkm} sq km
+        Perimeter: ${perim.toFixed(2)} m
+        GPS Points: ${pts.length}
+        Avg GPS Accuracy: ${(pts.reduce((s,p)=>s+p.acc,0)/pts.length).toFixed(2)} m
+      </description>
+      <styleUrl>#polyStyle</styleUrl>
+      <Polygon>
+        <extrude>0</extrude>
+        <altitudeMode>clampToGround</altitudeMode>
+        <outerBoundaryIs>
+          <LinearRing>
+            <coordinates>
+          ${coordStr(pts,true)}
+            </coordinates>
+          </LinearRing>
+        </outerBoundaryIs>
+      </Polygon>
+    </Placemark>
+
+    <!-- GPS track path -->
+    <Placemark>
+      <name>GPS Track</name>
+      <styleUrl>#pathStyle</styleUrl>
+      <LineString>
+        <tessellate>1</tessellate>
+        <altitudeMode>clampToGround</altitudeMode>
+        <coordinates>
+          ${coordStr(pts)}
+        </coordinates>
+      </LineString>
+    </Placemark>
+
+    <!-- Start point -->
+    ${pts.length>0?`<Placemark>
+      <name>Start Point</name>
+      <styleUrl>#startStyle</styleUrl>
+      <Point>
+        <coordinates>${pts[0].lng.toFixed(8)},${pts[0].lat.toFixed(8)},0</coordinates>
+      </Point>
+    </Placemark>`:''}
+
+    <!-- Individual GPS fixes -->
+    <Folder>
+      <name>GPS Fixes (${pts.length})</name>
+      <visibility>0</visibility>
+      ${pts.map((p,i)=>`
+      <Placemark>
+        <name>Fix ${i+1}</name>
+        <description>Lat: ${p.lat.toFixed(8)}\nLng: ${p.lng.toFixed(8)}\nAcc: ${p.acc.toFixed(2)}m\nTime: ${new Date(p.ts).toISOString()}</description>
+        <Point><coordinates>${p.lng.toFixed(8)},${p.lat.toFixed(8)},0</coordinates></Point>
+      </Placemark>`).join('')}
+    </Folder>
+
+  </Document>
+</kml>`;
+  }
+
+  function downloadKML(sqm) {
+    const blob=new Blob([buildKML(sqm)],{type:'application/vnd.google-earth.kml+xml'});
+    _dl(URL.createObjectURL(blob),`geotrack_survey_${Date.now()}.kml`);
+    UI.toast('🌍 KML exported','ok');
+  }
+
+  /* ── Shapefile writer ─────────────────────────────────
+   * Writes SHP + DBF + PRJ + SHX, packages into ZIP
+   * SHP format: ESRI Shapefile spec (ArcGIS compatible)
+   * Polygon type = 5, PolyLine type = 3
+   * ──────────────────────────────────────────────────── */
+  function _writeInt32LE(view,offset,val){view.setInt32(offset,val,true)}
+  function _writeInt32BE(view,offset,val){view.setInt32(offset,val,false)}
+  function _writeDouble(view,offset,val){view.setFloat64(offset,val,true)}
+
+  function buildSHP(pts, isClosed) {
+    // Each polygon record: header(8) + shape_type(4) + bbox(32) + num_parts(4) + num_points(4) + parts(4) + points(n*16) + close(16)
+    const shapeType = isClosed ? 5 : 3; // Polygon=5, PolyLine=3
+    const numPts = isClosed ? pts.length + 1 : pts.length; // close ring
+    const recContentLen = 2 + 16 + 2 + 2 + 2 + numPts * 8; // in 16-bit words
+    // Compute bbox
+    const lngs=pts.map(p=>p.lng), lats=pts.map(p=>p.lat);
+    const minX=Math.min(...lngs),maxX=Math.max(...lngs),minY=Math.min(...lats),maxY=Math.max(...lats);
+
+    // File header = 100 bytes
+    const fileLen = 100 + 8 + recContentLen * 2; // in bytes
+    const buf = new ArrayBuffer(fileLen);
+    const v = new DataView(buf);
+    // File code
+    v.setInt32(0,9994,false);
+    // File length in 16-bit words
+    v.setInt32(24,fileLen/2,false);
+    // Version
+    v.setInt32(28,1000,true);
+    // Shape type
+    v.setInt32(32,shapeType,true);
+    // Bounding box
+    _writeDouble(v,36,minX);_writeDouble(v,44,minY);_writeDouble(v,52,maxX);_writeDouble(v,60,maxY);
+    // Z,M ranges = 0
+    for(let i=68;i<100;i+=8)_writeDouble(v,i,0);
+
+    // Record header (1-indexed record number, big-endian)
+    v.setInt32(100,1,false);                    // record number
+    v.setInt32(104,recContentLen,false);        // content length in 16-bit words
+
+    let off=108;
+    v.setInt32(off,shapeType,true);off+=4;
+
+    // Shape bbox
+    _writeDouble(v,off,minX);off+=8;
+    _writeDouble(v,off,minY);off+=8;
+    _writeDouble(v,off,maxX);off+=8;
+    _writeDouble(v,off,maxY);off+=8;
+
+    // Num parts & num points
+    v.setInt32(off,1,true);off+=4;
+    v.setInt32(off,numPts,true);off+=4;
+    // Parts array
+    v.setInt32(off,0,true);off+=4;
+    // Points
+    for(const p of pts){_writeDouble(v,off,p.lng);off+=8;_writeDouble(v,off,p.lat);off+=8}
+    if(isClosed){_writeDouble(v,off,pts[0].lng);off+=8;_writeDouble(v,off,pts[0].lat);off+=8}
+
+    return buf;
+  }
+
+  function buildSHX(shpBuf) {
+    // SHX: 100-byte header + 8 bytes per record
+    const buf=new ArrayBuffer(108);
+    const v=new DataView(buf);
+    v.setInt32(0,9994,false);
+    v.setInt32(24,54,false);  // 108/2 words
+    v.setInt32(28,1000,true);
+    v.setInt32(32,5,true);    // Polygon
+    // Record
+    v.setInt32(100,50,false);                      // offset: 100 bytes / 2 = 50 words
+    v.setInt32(104,(shpBuf.byteLength-100)/2,false); // content length
+    return buf;
+  }
+
+  function buildDBF(pts, sqm) {
+    const perim = GEO.perimeter(pts);
+    const ha = (sqm/10000).toFixed(5);
+    const now = new Date().toISOString();
+    const avgAcc = (pts.reduce((s,p)=>s+p.acc,0)/pts.length).toFixed(2);
+
+    // DBF header + field descriptors + records
+    // Fields: AREA_SQM(N,20,4), AREA_HA(N,20,5), PERIM_M(N,20,3), PTS(N,10,0), AVG_ACC(N,10,2), SURVEY_DT(C,25,0), MODE(C,10,0)
+    const fields=[
+      {name:'AREA_SQM', type:'N', len:20, dec:4},
+      {name:'AREA_HA',  type:'N', len:20, dec:5},
+      {name:'PERIM_M',  type:'N', len:20, dec:3},
+      {name:'PTS',      type:'N', len:10, dec:0},
+      {name:'AVG_ACC',  type:'N', len:10, dec:2},
+      {name:'SURVEY_DT',type:'C', len:25, dec:0},
+      {name:'MODE',     type:'C', len:10, dec:0},
+    ];
+    const recLen = 1 + fields.reduce((s,f)=>s+f.len, 0);
+    const headerLen = 32 + fields.length*32 + 1;
+    const buf=new ArrayBuffer(headerLen+recLen);
+    const v=new DataView(buf);
+    const enc=new TextEncoder();
+    function ws(off,str,maxLen){const b=enc.encode(str.substring(0,maxLen));for(let i=0;i<maxLen;i++)v.setUint8(off+i,i<b.length?b[i]:0)}
+    function wn(off,val,len){const s=val.toString().substring(0,len).padStart(len,' ');ws(off,s,len)}
+
+    v.setUint8(0,3); // version
+    const d=new Date();
+    v.setUint8(1,d.getFullYear()-1900);v.setUint8(2,d.getMonth()+1);v.setUint8(3,d.getDate());
+    v.setInt32(4,1,true);          // num records
+    v.setInt16(8,headerLen,true);  // header bytes
+    v.setInt16(10,recLen,true);    // record bytes
+
+    // Field descriptors
+    fields.forEach((f,i)=>{
+      const off=32+i*32;
+      ws(off,f.name,11);
+      v.setUint8(off+11,f.type.charCodeAt(0));
+      v.setUint8(off+16,f.len);
+      v.setUint8(off+17,f.dec);
+    });
+    v.setUint8(32+fields.length*32,0x0D); // terminator
+
+    // Record
+    let roff=headerLen;
+    v.setUint8(roff++,0x20); // not deleted
+    const vals=[sqm.toFixed(4), (sqm/10000).toFixed(5), perim.toFixed(3), pts.length.toString(), avgAcc, now.substring(0,25), S.mode.toUpperCase()];
+    fields.forEach((f,i)=>{const s=vals[i].substring(0,f.len).padStart(f.len,' ');ws(roff,s,f.len);roff+=f.len});
+
+    return buf;
+  }
+
+  function buildPRJ() {
+    // WGS84 Geographic CRS
+    return `GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]`;
+  }
+
+  async function downloadSHP(sqm) {
+    const pts=S.filtPts;
+    if(pts.length<3){UI.toast('⚠ Need ≥3 points for shapefile','err');return}
+    const shpBuf=buildSHP(pts,true);
+    const shxBuf=buildSHX(shpBuf);
+    const dbfBuf=buildDBF(pts,sqm);
+    const prjStr=buildPRJ();
+
+    // Build ZIP manually (minimal ZIP format)
+    const zipBuf=_buildZIP([
+      {name:'survey_area.shp',  data:new Uint8Array(shpBuf)},
+      {name:'survey_area.shx',  data:new Uint8Array(shxBuf)},
+      {name:'survey_area.dbf',  data:new Uint8Array(dbfBuf)},
+      {name:'survey_area.prj',  data:new TextEncoder().encode(prjStr)},
+      {name:'README.txt',       data:new TextEncoder().encode(
+        `GeoTrack Pro v3 — Survey Shapefile Export\n` +
+        `==========================================\n` +
+        `Area: ${(sqm/10000).toFixed(5)} hectares\n` +
+        `Area: ${sqm.toFixed(2)} sq metres\n` +
+        `Perimeter: ${GEO.perimeter(pts).toFixed(2)} m\n` +
+        `GPS Points: ${pts.length}\n` +
+        `Projection: WGS84 Geographic (EPSG:4326)\n` +
+        `Export: ${new Date().toISOString()}\n\n` +
+        `Files:\n` +
+        `  survey_area.shp — Geometry (polygon)\n` +
+        `  survey_area.shx — Spatial index\n` +
+        `  survey_area.dbf — Attributes (area, perimeter, accuracy)\n` +
+        `  survey_area.prj — Coordinate system (WGS84)\n`
+      )},
+    ]);
+    const blob=new Blob([zipBuf],{type:'application/zip'});
+    _dl(URL.createObjectURL(blob),`geotrack_survey_${Date.now()}.zip`);
+    UI.toast('📦 Shapefile ZIP exported','ok');
+  }
+
+  /* ── Minimal ZIP writer (DEFLATE-store, no compression) ── */
+  function _buildZIP(files) {
+    const enc=new TextEncoder();
+    const localHeaders=[];
+    const cdrecs=[];
+    let offset=0;
+
+    function _crc32(data) {
+      let crc=0xFFFFFFFF;
+      const table=new Uint32Array(256);
+      for(let i=0;i<256;i++){let c=i;for(let j=0;j<8;j++)c=c&1?(0xEDB88320^(c>>>1)):(c>>>1);table[i]=c}
+      for(let i=0;i<data.length;i++)crc=table[(crc^data[i])&0xFF]^(crc>>>8);
+      return (crc^0xFFFFFFFF)>>>0;
     }
 
-    /**
-     * Forward geodesic bearing from A to B.
-     * Returns degrees in [0, 360).
-     */
-    function bearing(lat1, lng1, lat2, lng2) {
-      const toRad = x => x * Math.PI / 180;
-      const φ1 = toRad(lat1), φ2 = toRad(lat2);
-      const Δλ = toRad(lng2 - lng1);
-      const y  = Math.sin(Δλ) * Math.cos(φ2);
-      const x  = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
-      return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+    function _u16LE(v){const b=new Uint8Array(2);new DataView(b.buffer).setUint16(0,v,true);return b}
+    function _u32LE(v){const b=new Uint8Array(4);new DataView(b.buffer).setUint32(0,v,true);return b}
+
+    const parts=[];
+
+    for(const f of files){
+      const name=enc.encode(f.name);
+      const data=f.data instanceof Uint8Array?f.data:new Uint8Array(f.data);
+      const crc=_crc32(data);
+      const sig=new Uint8Array([0x50,0x4B,0x03,0x04]);
+      const lh=_concat([
+        sig,
+        _u16LE(20),    // version needed
+        _u16LE(0),     // flags
+        _u16LE(0),     // compression (stored)
+        _u16LE(0),     // mod time
+        _u16LE(0),     // mod date
+        _u32LE(crc),
+        _u32LE(data.length),
+        _u32LE(data.length),
+        _u16LE(name.length),
+        _u16LE(0),     // extra field length
+        name,
+      ]);
+      localHeaders.push({name,data,crc,offset,lhLen:lh.length});
+      parts.push(lh,data);
+      offset+=lh.length+data.length;
     }
 
-    /**
-     * Direction-change angle at point B formed by the triplet A → B → C.
-     * Returns degrees in [0, 180].
-     *   180° = perfectly straight line
-     *     0° = exact U-turn (reversal)
-     * A GPS spike produces a very small angle (sharp sudden deviation).
-     */
-    function angleBetween(latA, lngA, latB, lngB, latC, lngC) {
-      const b1   = bearing(latA, lngA, latB, lngB);
-      const b2   = bearing(latB, lngB, latC, lngC);
-      const diff = Math.abs(b2 - b1);
-      // Normalise to [0, 180]: 0 = straight, 180 = full reversal
-      return diff > 180 ? 360 - diff : diff;
+    // Central directory
+    const cdStart=offset;
+    for(const lh of localHeaders){
+      const sig=new Uint8Array([0x50,0x4B,0x01,0x02]);
+      const cdr=_concat([
+        sig,
+        _u16LE(20),  // version made
+        _u16LE(20),  // version needed
+        _u16LE(0),   // flags
+        _u16LE(0),   // compression
+        _u16LE(0),   // mod time
+        _u16LE(0),   // mod date
+        _u32LE(lh.crc),
+        _u32LE(lh.data.length),
+        _u32LE(lh.data.length),
+        _u16LE(lh.name.length),
+        _u16LE(0),   // extra
+        _u16LE(0),   // comment
+        _u16LE(0),   // disk start
+        _u16LE(0),   // int attr
+        _u32LE(0),   // ext attr
+        _u32LE(lh.offset),
+        lh.name,
+      ]);
+      cdrecs.push(cdr);
+      parts.push(cdr);
     }
-
-    /**
-     * Linear interpolation — inserts (steps-1) intermediate {lat,lng} points
-     * between two endpoints (exclusive of both endpoints).
-     * Used to increase path density for better Turf.js area accuracy.
-     */
-    function interpolate(lat1, lng1, lat2, lng2, steps) {
-      const pts = [];
-      for (let i = 1; i < steps; i++) {
-        const t = i / steps;
-        pts.push({ lat: lat1 + (lat2 - lat1) * t, lng: lng1 + (lng2 - lng1) * t });
-      }
-      return pts;
-    }
-
-    return { haversine, bearing, angleBetween, interpolate };
-  })();
-
-  /* ──────────────────────────────────────────────────────────────
-   *  KALMAN MODULE  —  1-D discrete Kalman filter factory
-   *
-   *  Model:
-   *    State transition:   x_k = x_{k-1}          (constant position)
-   *    Observation:        z_k = x_k + ε           (ε ~ N(0,R))
-   *
-   *  Two instances are created independently for lat and lng.
-   *  This handles correlated noise between axes without a 2-D model,
-   *  which is sufficient for GPS smoothing at pedestrian speeds.
-   *
-   *  References: Welch & Bishop "An Introduction to the Kalman Filter"
-   * ────────────────────────────────────────────────────────────── */
-  const KALMAN = (() => {
-
-    /**
-     * Creates a 1-D Kalman filter instance.
-     * @param {number} R  Measurement noise covariance (≥0)
-     *                    Larger R → filter trusts GPS less → smoother output
-     * @param {number} Q  Process noise covariance (≥0)
-     *                    Larger Q → filter tracks changes faster
-     */
-    function create(R = 3, Q = 0.5) {
-      let x    = null;   // state estimate (null until first reading)
-      let P    = 1.0;    // estimate error covariance
-
-      return {
-        /**
-         * Feed a new GPS measurement z, returns Kalman-filtered estimate.
-         */
-        update(z) {
-          if (x === null) {
-            // Initialise with first measurement — no prior to blend
-            x = z;
-            return z;
-          }
-
-          /* ── Predict step ──────────────────────────────────────
-           * Since we model position as constant + noise, the predicted
-           * state is the previous estimate, and predicted covariance
-           * grows by Q (process uncertainty).
-           */
-          const P_pred = P + Q;
-
-          /* ── Update step ───────────────────────────────────────
-           * Kalman gain K balances prediction vs measurement.
-           * K→1: trust measurement; K→0: trust prediction.
-           */
-          const K = P_pred / (P_pred + R);
-          x = x + K * (z - x);    // innovation blending
-          P = (1 - K) * P_pred;   // updated covariance
-
-          return x;
-        },
-
-        /** Current error covariance — useful for diagnostics */
-        get variance() { return P; },
-
-        /** Hard reset — call when starting a new session */
-        reset() { x = null; P = 1.0; },
-      };
-    }
-
-    return { create };
-  })();
-
-  /* ──────────────────────────────────────────────────────────────
-   *  FILTER MODULE  —  4-gate GPS noise rejection pipeline
-   *
-   *  Gate 1 — Accuracy gate:   reject if GPS accuracy > threshold
-   *  Gate 2 — Distance gate:   reject if movement < minDist (jitter)
-   *  Gate 3 — Speed gate:      reject if implied speed > maxSpeed
-   *  Gate 4 — Spike gate:      retro-remove middle point if direction
-   *                            change at B is too sharp given A→B→C
-   *
-   *  All rejections increment STATE.rejected.
-   * ────────────────────────────────────────────────────────────── */
-  const FILTER = (() => {
-
-    function _reject() {
-      STATE.rejected++;
-      _syncCounters();
-      return false;
-    }
-
-    function _syncCounters() {
-      const aEl = document.getElementById('pts-accepted');
-      const rEl = document.getElementById('pts-rejected');
-      if (aEl) aEl.textContent = STATE.accepted;
-      if (rEl) rEl.textContent = STATE.rejected;
-    }
-
-    /**
-     * Gate 1–3: Test a candidate point against previous accepted point.
-     * Returns true (accept) or false (reject).
-     *
-     * @param {{lat,lng,acc,ts}} pt      — candidate (Kalman-filtered coords)
-     * @param {{lat,lng,acc,ts}|null} prev — last accepted point (null for first)
-     * @param {object} cfg               — current mode config
-     */
-    function accept(pt, prev, cfg) {
-
-      /* Gate 1 — Accuracy ─────────────────────────────────── */
-      if (pt.acc > cfg.accuracyMax) {
-        UI.dbg('speed', `rej: acc ${pt.acc.toFixed(0)}m`);
-        return _reject();
-      }
-
-      if (!prev) return true;   // first point passes after accuracy check
-
-      const distM = GEO.haversine(prev.lat, prev.lng, pt.lat, pt.lng);
-      const dtSec = Math.max((pt.ts - prev.ts) / 1000, 0.001);
-
-      /* Gate 2 — Distance (jitter) ─────────────────────────── */
-      if (distM < cfg.minDist) {
-        UI.dbg('speed', `rej: jitter ${distM.toFixed(1)}m`);
-        return _reject();
-      }
-
-      /* Gate 3 — Speed (teleport / GPS jump) ──────────────── */
-      const speed = distM / dtSec;
-      UI.dbg('speed', `${speed.toFixed(1)} m/s`);
-      if (speed > cfg.maxSpeed) {
-        UI.dbg('speed', `rej: speed ${speed.toFixed(1)} m/s`);
-        return _reject();
-      }
-
-      return true;
-    }
-
-    /**
-     * Gate 4 — Spike removal (retroactive).
-     * Tests if point B (prev-last) is a spike given the new point C.
-     * If the direction change A→B→C is too sharp, B is a GPS spike.
-     * Returns false (drop B) or true (keep B).
-     *
-     * @param {{lat,lng}} ptA — two positions before candidate
-     * @param {{lat,lng}} ptB — one position before candidate (spike candidate)
-     * @param {{lat,lng}} ptC — newest accepted point
-     * @param {object} cfg
-     */
-    function keepMiddle(ptA, ptB, ptC, cfg) {
-      const turn = GEO.angleBetween(ptA.lat, ptA.lng, ptB.lat, ptB.lng, ptC.lat, ptC.lng);
-      UI.dbg('angle', `${turn.toFixed(1)}°`);
-      if (turn > cfg.spikeAngle) {
-        UI.dbg('speed', `rej: spike ${turn.toFixed(0)}°`);
-        return _reject();
-      }
-      return true;
-    }
-
-    return { accept, keepMiddle, syncCounters: _syncCounters };
-  })();
-
-  /* ──────────────────────────────────────────────────────────────
-   *  SMOOTHER MODULE  —  weighted moving average (triangle kernel)
-   *
-   *  Triangle weights: [1, 2, 3, 2, 1] for window=5.
-   *  Centre gets highest weight; tails taper symmetrically.
-   *  Endpoints are preserved unchanged to avoid boundary artefacts.
-   * ────────────────────────────────────────────────────────────── */
-  const SMOOTHER = (() => {
-
-    /**
-     * @param {{lat,lng}[]} pts    — input path
-     * @param {number}       win   — window size (odd integer ≥ 3)
-     * @returns {{lat,lng}[]}
-     */
-    function smooth(pts, win) {
-      if (pts.length < win || win < 3) return pts;
-
-      const half = Math.floor(win / 2);
-
-      // Build triangle weight array: e.g. win=5 → [1,2,3,2,1]
-      const weights = Array.from({ length: win }, (_, i) => half + 1 - Math.abs(i - half));
-      const wSum    = weights.reduce((a, b) => a + b, 0);
-
-      return pts.map((pt, i) => {
-        // Preserve endpoints unsmoothed
-        if (i < half || i >= pts.length - half) return pt;
-
-        let sLat = 0, sLng = 0;
-        for (let j = 0; j < win; j++) {
-          const w = weights[j];
-          sLat += pts[i - half + j].lat * w;
-          sLng += pts[i - half + j].lng * w;
-        }
-        return { lat: sLat / wSum, lng: sLng / wSum };
-      });
-    }
-
-    return { smooth };
-  })();
-
-  /* ──────────────────────────────────────────────────────────────
-   *  INTERP MODULE  —  linear point interpolation
-   *
-   *  Between each consecutive pair of smoothed GPS points, inserts
-   *  (steps-1) evenly-spaced intermediate points.
-   *  This increases path density, which improves Turf.js area
-   *  accuracy for curved boundaries and reduces polygon jaggedness.
-   * ────────────────────────────────────────────────────────────── */
-  const INTERP = (() => {
-
-    /**
-     * @param {{lat,lng}[]} pts    — smoothed input path
-     * @param {number}       steps — 2 = no extra points, 7 = 6 extra per segment
-     * @returns {{lat,lng}[]}
-     */
-    function expand(pts, steps) {
-      if (pts.length < 2 || steps <= 1) return pts;
-
-      const result = [pts[0]];
-      for (let i = 0; i < pts.length - 1; i++) {
-        const a = pts[i], b = pts[i + 1];
-        const interp = GEO.interpolate(a.lat, a.lng, b.lat, b.lng, steps);
-        result.push(...interp, b);
-      }
-      return result;
-    }
-
-    return { expand };
-  })();
-
-  /* ──────────────────────────────────────────────────────────────
-   *  MAP MODULE  —  Leaflet layer management, no business logic
-   * ────────────────────────────────────────────────────────────── */
-  const MAP = (() => {
-    let map, polyline, polygon, startMarker, liveMarker, accCircle;
-
-    /* SVG icon factory — size r (radius) */
-    function _icon(color, r = 7) {
-      const d = r * 2 + 6;
-      return L.divIcon({
-        className: '',
-        html: `<svg width="${d}" height="${d}" viewBox="0 0 ${d} ${d}" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="${d/2}" cy="${d/2}" r="${r}" fill="${color}" fill-opacity=".22"/>
-          <circle cx="${d/2}" cy="${d/2}" r="${r/2}" fill="${color}"/>
-        </svg>`,
-        iconSize: [d, d], iconAnchor: [d/2, d/2],
-      });
-    }
-
-    function _startIcon() {
-      return L.divIcon({
-        className: '',
-        html: `<svg width="30" height="30" viewBox="0 0 30 30" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="15" cy="15" r="12" fill="none" stroke="#00d26e" stroke-width="1.5" stroke-dasharray="4 2" opacity=".85"/>
-          <circle cx="15" cy="15" r="5"  fill="#00d26e"/>
-        </svg>`,
-        iconSize: [30, 30], iconAnchor: [15, 15],
-      });
-    }
-
-    function init(lat, lng) {
-      map = L.map('map', { center: [lat, lng], zoom: 17, zoomControl: true });
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>',
-        maxZoom: 19,
-      }).addTo(map);
-    }
-
-    /** Render path from renderPoints [[lng,lat], …] */
-    function updatePath(rPts) {
-      const ll = rPts.map(([lng, lat]) => [lat, lng]);
-      if (polyline) map.removeLayer(polyline);
-      if (ll.length < 2) return;
-      polyline = L.polyline(ll, {
-        color: PATH_COLOR, weight: 2.5, opacity: .88,
-        lineJoin: 'round', lineCap: 'round',
-      }).addTo(map);
-    }
-
-    function updatePolygon(rPts) {
-      if (polygon) map.removeLayer(polygon);
-      const ll = rPts.map(([lng, lat]) => [lat, lng]);
-      polygon = L.polygon(ll, {
-        color: PATH_COLOR, weight: 1.8, opacity: .8,
-        fillColor: '#00d26e', fillOpacity: .1,
-      }).addTo(map);
-    }
-
-    function placeStart(lat, lng) {
-      if (startMarker) map.removeLayer(startMarker);
-      startMarker = L.marker([lat, lng], { icon: _startIcon(), title: 'Start', zIndexOffset: 100 })
-        .addTo(map).bindTooltip('Start Point');
-    }
-
-    function moveLive(lat, lng, acc) {
-      const ll = [lat, lng];
-      if (!liveMarker) {
-        liveMarker = L.marker(ll, { icon: _icon('#ffffff', 6), title: 'Live Position', zIndexOffset: 200 }).addTo(map);
-      } else {
-        liveMarker.setLatLng(ll);
-      }
-      // Accuracy circle (only show when fix is reasonable)
-      if (accCircle) map.removeLayer(accCircle);
-      if (acc && acc < 50) {
-        accCircle = L.circle(ll, {
-          radius: acc, color: '#00d26e', fillColor: '#00d26e',
-          fillOpacity: .04, weight: 1, opacity: .3, dashArray: '4 4',
-        }).addTo(map);
-      }
-    }
-
-    function panTo(lat, lng) {
-      map.panTo([lat, lng], { animate: true, duration: 0.4 });
-    }
-
-    function fitBounds(rPts) {
-      if (rPts.length > 1) {
-        map.fitBounds(L.latLngBounds(rPts.map(([lng, lat]) => [lat, lng])), { padding: [48, 48] });
-      }
-    }
-
-    function clear() {
-      [polyline, polygon, startMarker, liveMarker, accCircle].forEach(l => { if (l) map.removeLayer(l); });
-      polyline = polygon = startMarker = liveMarker = accCircle = null;
-    }
-
-    return { init, updatePath, updatePolygon, placeStart, moveLive, panTo, fitBounds, clear };
-  })();
-
-  /* ──────────────────────────────────────────────────────────────
-   *  TRACKER MODULE  —  geolocation state machine + precision pipeline
-   *
-   *  Processing pipeline for each GPS fix:
-   *    Raw GPS → Kalman filter → FILTER (4 gates) → SMOOTHER → INTERP → Map
-   * ────────────────────────────────────────────────────────────── */
-  const TRACKER = (() => {
-    let kfLat, kfLng;    // Kalman instances (recreated on each Start)
-
-    function _cfg() { return MODES[STATE.mode]; }
-
-    function _initKalman() {
-      const c  = _cfg();
-      kfLat = KALMAN.create(c.kalmanR, c.kalmanQ);
-      kfLng = KALMAN.create(c.kalmanR, c.kalmanQ);
-    }
-
-    /* ── GPS position callback ─────────────────────────────── */
-    function _onGPS(pos) {
-      const rawLat = pos.coords.latitude;
-      const rawLng = pos.coords.longitude;
-      const acc    = pos.coords.accuracy;
-      const ts     = pos.timestamp;
-
-      STATE.lastAccuracy = acc;
-      UI.updateAccuracy(acc);
-
-      /* ── Step 1: Kalman filter ─────────────────────────────
-       * Two independent 1-D Kalman filters for lat and lng.
-       * This reduces random GPS noise (typically ±3–15m on phones).
-       */
-      const kLat = kfLat.update(rawLat);
-      const kLng = kfLng.update(rawLng);
-
-      // Always update live marker and coords display with Kalman output
-      UI.updateCoords(kLat, kLng);
-      MAP.moveLive(kLat, kLng, acc);
-      MAP.panTo(kLat, kLng);
-      UI.dbg('kvar', kfLat.variance.toFixed(5));
-
-      if (!STATE.isTracking || STATE.isClosed) return;
-
-      /* ── Step 2: Store raw point (unmodified, for export) ── */
-      STATE.rawPoints.push({ lat: rawLat, lng: rawLng, acc, ts });
-      UI.dbg('raw', STATE.rawPoints.length);
-
-      /* ── Step 3: Noise rejection (Gates 1–3) ──────────────── */
-      const candidate = { lat: kLat, lng: kLng, acc, ts };
-      const prev = STATE.filteredPoints.length
-        ? STATE.filteredPoints[STATE.filteredPoints.length - 1]
-        : null;
-
-      if (!FILTER.accept(candidate, prev, _cfg())) return;
-
-      /* ── Step 4: Spike removal (Gate 4) ───────────────────────
-       * If we have ≥2 filtered points (A, B) and a new candidate (C),
-       * test if B is a GPS spike by checking the A→B→C turn angle.
-       * If it exceeds the threshold, retro-remove B and adjust distance.
-       */
-      if (STATE.filteredPoints.length >= 2) {
-        const len = STATE.filteredPoints.length;
-        const ptA = STATE.filteredPoints[len - 2];
-        const ptB = STATE.filteredPoints[len - 1];
-
-        if (!FILTER.keepMiddle(ptA, ptB, candidate, _cfg())) {
-          // Retroactively remove the spike point B
-          STATE.filteredPoints.pop();
-          const dRemoved  = GEO.haversine(ptA.lat, ptA.lng, ptB.lat, ptB.lng);
-          const dRestored = GEO.haversine(ptA.lat, ptA.lng, kLat, kLng);
-          STATE.totalDist = Math.max(0, STATE.totalDist - dRemoved + dRestored);
-        }
-      }
-
-      /* ── Step 5: Accept + incremental distance ────────────── */
-      STATE.accepted++;
-      FILTER.syncCounters();
-
-      if (STATE.filteredPoints.length > 0) {
-        const last = STATE.filteredPoints[STATE.filteredPoints.length - 1];
-        // Incremental Haversine — only the new segment, no full recompute
-        STATE.totalDist += GEO.haversine(last.lat, last.lng, kLat, kLng);
-      }
-
-      STATE.filteredPoints.push(candidate);
-      UI.dbg('filtered', STATE.filteredPoints.length);
-
-      // Place start marker on first accepted point
-      if (STATE.filteredPoints.length === 1) {
-        STATE.startPoint = [kLng, kLat];
-        MAP.placeStart(kLat, kLng);
-      }
-
-      /* ── Step 6: Smooth + Interpolate + Render ─────────────── */
-      _rebuildRenderPath();
-
-      /* ── Step 7: Loop detection ────────────────────────────── */
-      if (STATE.filteredPoints.length >= 5 && STATE.startPoint) {
-        const [sLng, sLat] = STATE.startPoint;
-        if (GEO.haversine(sLat, sLng, kLat, kLng) <= _cfg().loopThreshold) {
-          _closePath(false);
-        }
-      }
-
-      /* ── Step 8: Debounced UI update ───────────────────────── */
-      clearTimeout(STATE._debounce);
-      STATE._debounce = setTimeout(() => {
-        UI.updateMetrics(STATE.filteredPoints.length, STATE.totalDist);
-        UI.els.btnUndo.disabled         = STATE.filteredPoints.length === 0;
-        UI.els.btnExportRaw.disabled    = STATE.rawPoints.length === 0;
-        UI.els.btnExportClean.disabled  = STATE.filteredPoints.length < 3;
-      }, _cfg().debounceMs);
-    }
-
-    function _onGPSError(err) {
-      const msgs = { 1: 'Location denied.', 2: 'GPS unavailable — signal lost.', 3: 'GPS timed out.' };
-      UI.toast(`⚠ ${msgs[err.code] || 'GPS error.'}`, 'err', 5000);
-      UI.setStatus('error');
-    }
-
-    /**
-     * Rebuild render path from filteredPoints:
-     *   filteredPoints → SMOOTHER → INTERP → STATE.renderPoints → MAP
-     *
-     * renderPoints use [lng,lat] order (GeoJSON / Turf.js convention).
-     */
-    function _rebuildRenderPath() {
-      const c = _cfg();
-
-      // SMOOTHER: weighted moving average over filteredPoints
-      const smoothed = SMOOTHER.smooth(STATE.filteredPoints, c.smoothWindow);
-      UI.dbg('smoothed', smoothed.length);
-
-      // INTERP: linear interpolation for denser polygon boundary
-      const expanded = INTERP.expand(smoothed, c.interpSteps);
-
-      // Store as [lng,lat] pairs
-      STATE.renderPoints = expanded.map(p => [p.lng, p.lat]);
-      MAP.updatePath(STATE.renderPoints);
-    }
-
-    /**
-     * Close the path into a polygon and compute area via Turf.js.
-     * @param {boolean} manual — true if triggered by Stop button, not auto loop detection
-     */
-    function _closePath(manual = false) {
-      if (STATE.isClosed || STATE.filteredPoints.length < 3) return;
-      STATE.isClosed = true;
-
-      // Ensure polygon is closed: first point === last point
-      const closed = [...STATE.renderPoints, STATE.renderPoints[0]];
-      MAP.updatePolygon(STATE.renderPoints);
-
-      try {
-        // turf.polygon expects [[[lng,lat], …]] — first/last point must match
-        const poly = turf.polygon([closed]);
-
-        // turf.area uses the WGS-84 spherical model (not flat/screen-based)
-        const sqm = turf.area(poly);
-
-        // Confidence estimate based on average GPS accuracy of filtered points
-        const avgAcc = STATE.filteredPoints.reduce((s, p) => s + p.acc, 0) / STATE.filteredPoints.length;
-        const conf   = avgAcc <= 5 ? 'HIGH' : avgAcc <= 10 ? 'MEDIUM' : 'LOW';
-
-        UI.showArea(sqm, conf);
-        UI.setStatus('closed');
-        const label = manual ? 'Manually closed' : 'Loop detected';
-        UI.toast(`◈ ${label} — ${sqm.toFixed(1)} m²`, 'ok', 5000);
-      } catch (_) {
-        UI.toast('⚠ Area calc failed — path too narrow or degenerate.', 'warn');
-      }
-    }
-
-    /* ── Public API ────────────────────────────────────────── */
-
-    function start() {
-      if (STATE.isTracking) return;
-      if (!navigator.geolocation) { UI.toast('⚠ Geolocation unsupported.', 'err'); return; }
-
-      _initKalman();
-      STATE.isTracking = true;
-      STATE.isClosed   = false;
-
-      UI.setStatus('tracking');
-      UI.setButtons(true);
-      UI.toast('▶ Tracking started', 'ok');
-
-      STATE.watchId = navigator.geolocation.watchPosition(
-        _onGPS, _onGPSError,
+    const cdSize=cdrecs.reduce((s,c)=>s+c.length,0);
+    // End of central directory
+    const eocd=_concat([
+      new Uint8Array([0x50,0x4B,0x05,0x06]),
+      _u16LE(0),_u16LE(0),
+      _u16LE(files.length),_u16LE(files.length),
+      _u32LE(cdSize),_u32LE(cdStart),
+      _u16LE(0),
+    ]);
+    parts.push(eocd);
+    return _concat(parts);
+  }
+
+  function _concat(parts){
+    const total=parts.reduce((s,p)=>s+p.length,0);
+    const out=new Uint8Array(total);
+    let off=0;
+    for(const p of parts){out.set(p,off);off+=p.length}
+    return out;
+  }
+
+  /* ── GeoJSON ── */
+  function buildGeoJSON(sqm) {
+    const pts=S.filtPts;
+    const perim=GEO.perimeter(pts);
+    const closed=[...pts.map(p=>[p.lng,p.lat]),pts.length>0?[pts[0].lng,pts[0].lat]:null].filter(Boolean);
+    return {
+      type:'FeatureCollection',
+      features:[
         {
-          enableHighAccuracy: true,
-          maximumAge:         0,      // always fresh fix — no cached positions
-          timeout:            10000,
+          type:'Feature',
+          geometry:{type:'Polygon',coordinates:[closed]},
+          properties:{
+            area_sqm:+sqm.toFixed(4), area_ha:+(sqm/10000).toFixed(6),
+            area_sqkm:+(sqm/1e6).toFixed(8), perimeter_m:+perim.toFixed(3),
+            gps_points:pts.length, mode:S.mode,
+            avg_acc_m:+(pts.reduce((s,p)=>s+p.acc,0)/pts.length).toFixed(2),
+            exported:new Date().toISOString()
+          }
+        },
+        {
+          type:'Feature',
+          geometry:{type:'LineString',coordinates:pts.map(p=>[p.lng,p.lat,p.acc])},
+          properties:{type:'gps_track',points:pts.length}
         }
-      );
-    }
-
-    function stop() {
-      if (!STATE.isTracking) return;
-      STATE.isTracking = false;
-      if (STATE.watchId !== null) {
-        navigator.geolocation.clearWatch(STATE.watchId);
-        STATE.watchId = null;
-      }
-
-      // If path not yet closed, close it now
-      if (STATE.filteredPoints.length >= 3 && !STATE.isClosed) {
-        _closePath(true);
-      }
-
-      UI.setStatus('stopped');
-      UI.setButtons(false);
-      UI.toast('■ Tracking stopped', 'warn');
-      if (STATE.renderPoints.length > 1) MAP.fitBounds(STATE.renderPoints);
-
-      _saveSession();
-    }
-
-    function undo() {
-      if (STATE.filteredPoints.length === 0) return;
-
-      // Remove last filtered point (best-effort remove matching raw too)
-      STATE.filteredPoints.pop();
-      if (STATE.rawPoints.length > 0) STATE.rawPoints.pop();
-
-      // Full distance recompute — undo is infrequent, correctness over speed
-      STATE.totalDist = 0;
-      for (let i = 1; i < STATE.filteredPoints.length; i++) {
-        const a = STATE.filteredPoints[i - 1], b = STATE.filteredPoints[i];
-        STATE.totalDist += GEO.haversine(a.lat, a.lng, b.lat, b.lng);
-      }
-
-      if (STATE.filteredPoints.length === 0) {
-        STATE.startPoint   = null;
-        STATE.renderPoints = [];
-        MAP.clear();
-      } else {
-        _rebuildRenderPath();
-      }
-
-      UI.updateMetrics(STATE.filteredPoints.length, STATE.totalDist);
-      UI.els.btnUndo.disabled = STATE.filteredPoints.length === 0;
-      UI.toast('↩ Last point removed', 'warn', 1800);
-    }
-
-    function reset() {
-      if (STATE.watchId !== null) {
-        navigator.geolocation.clearWatch(STATE.watchId);
-        STATE.watchId = null;
-      }
-      Object.assign(STATE, {
-        isTracking: false, isClosed: false, watchId: null,
-        rawPoints: [], filteredPoints: [], renderPoints: [],
-        startPoint: null, totalDist: 0,
-        accepted: 0, rejected: 0, lastAccuracy: null, _debounce: null,
-      });
-      MAP.clear();
-      UI.hideArea();
-      UI.setStatus('idle');
-      UI.setButtons(false);
-      UI.updateMetrics(0, 0);
-      UI.updateAccuracy(null);
-      FILTER.syncCounters();
-      document.getElementById('coords-val').textContent = 'Waiting for GPS…';
-      UI.toast('⟳ Reset complete', 'ok', 1500);
-    }
-
-    function setMode(mode) {
-      STATE.mode = mode;
-      const c = _cfg();
-      UI.dbg('mode',       c.label);
-      UI.dbg('accfilter',  `≤ ${c.accuracyMax}m`);
-      UI.dbg('spdlimit',   `${c.maxSpeed} m/s`);
-      UI.dbg('spikeangle', `${c.spikeAngle}°`);
-      UI.toast(`Mode: ${c.label}`, 'ok', 1800);
-    }
-
-    /* ── GeoJSON export ─────────────────────────────────────── */
-
-    /**
-     * Build a GeoJSON FeatureCollection with LineString + optional Polygon.
-     * @param {boolean} useRaw — true = raw GPS points, false = filtered
-     */
-    function _buildGeoJSON(useRaw) {
-      const pts = useRaw ? STATE.rawPoints : STATE.filteredPoints;
-      const line = {
-        type: 'Feature',
-        geometry: {
-          type: 'LineString',
-          // Store accuracy as Z coordinate for raw export
-          coordinates: pts.map(p => [p.lng, p.lat, +(p.acc.toFixed(2))]),
-        },
-        properties: {
-          export_type: useRaw ? 'raw_gps' : 'filtered_kalman',
-          points:      pts.length,
-          distance_m:  STATE.totalDist.toFixed(3),
-          mode:        STATE.mode,
-          timestamp:   new Date().toISOString(),
-        },
-      };
-      const features = [line];
-
-      if (STATE.isClosed && STATE.renderPoints.length >= 3) {
-        const closed = [...STATE.renderPoints, STATE.renderPoints[0]];
-        try {
-          const sqm = turf.area(turf.polygon([closed]));
-          features.push({
-            type: 'Feature',
-            geometry:   { type: 'Polygon', coordinates: [closed] },
-            properties: {
-              area_sqm:  sqm.toFixed(3),
-              area_ha:   (sqm / 10000).toFixed(5),
-              area_sqkm: (sqm / 1e6).toFixed(7),
-            },
-          });
-        } catch (_) {}
-      }
-
-      return { type: 'FeatureCollection', features };
-    }
-
-    function exportGeoJSON(useRaw) {
-      const arr = useRaw ? STATE.rawPoints : STATE.filteredPoints;
-      if (arr.length < 1) { UI.toast('⚠ No points to export', 'warn'); return; }
-
-      const blob   = new Blob([JSON.stringify(_buildGeoJSON(useRaw), null, 2)], { type: 'application/geo+json' });
-      const url    = URL.createObjectURL(blob);
-      const a      = document.createElement('a');
-      a.href       = url;
-      a.download   = `geotrack_${useRaw ? 'raw' : 'clean'}_${Date.now()}.geojson`;
-      a.click();
-      URL.revokeObjectURL(url);
-      UI.toast(`⬇ ${useRaw ? 'Raw' : 'Clean'} GeoJSON exported`, 'ok');
-    }
-
-    /* Auto-save session metadata to localStorage */
-    function _saveSession() {
-      try {
-        const sessions = JSON.parse(localStorage.getItem('geotrack_v2') || '[]');
-        sessions.push({
-          date:     new Date().toISOString(),
-          mode:     STATE.mode,
-          distance: STATE.totalDist,
-          closed:   STATE.isClosed,
-          rawPts:   STATE.rawPoints.length,
-          filtPts:  STATE.filteredPoints.length,
-        });
-        if (sessions.length > 10) sessions.splice(0, sessions.length - 10);
-        localStorage.setItem('geotrack_v2', JSON.stringify(sessions));
-      } catch (_) { /* localStorage may be unavailable */ }
-    }
-
-    return { start, stop, undo, reset, setMode, exportGeoJSON };
-  })();
-
-  /* ──────────────────────────────────────────────────────────────
-   *  UI MODULE  —  DOM management only, zero business logic
-   * ────────────────────────────────────────────────────────────── */
-  const UI = (() => {
-    const els = {
-      sdot:           document.getElementById('sdot'),
-      statusLabel:    document.getElementById('status-label'),
-      accBar:         document.getElementById('acc-bar'),
-      accValue:       document.getElementById('acc-value'),
-      accQuality:     document.getElementById('acc-quality'),
-      mPts:           document.getElementById('m-pts'),
-      mDist:          document.getElementById('m-dist'),
-      mTime:          document.getElementById('m-time'),
-      mSegs:          document.getElementById('m-segs'),
-      coordsVal:      document.getElementById('coords-val'),
-      areaCard:       document.getElementById('area-card'),
-      aSqm:           document.getElementById('a-sqm'),
-      aHa:            document.getElementById('a-ha'),
-      aSqkm:          document.getElementById('a-sqkm'),
-      areaConf:       document.getElementById('area-conf'),
-      btnStart:       document.getElementById('btn-start'),
-      btnStop:        document.getElementById('btn-stop'),
-      btnUndo:        document.getElementById('btn-undo'),
-      btnReset:       document.getElementById('btn-reset'),
-      btnExportRaw:   document.getElementById('btn-export-raw'),
-      btnExportClean: document.getElementById('btn-export-clean'),
-      toast:          document.getElementById('toast'),
-      permOverlay:    document.getElementById('perm-overlay'),
-      modeNormal:     document.getElementById('mode-normal'),
-      modeHi:         document.getElementById('mode-hi'),
+      ]
     };
+  }
 
-    let _toastTimer = null;
+  function downloadGeoJSON(sqm){
+    const blob=new Blob([JSON.stringify(buildGeoJSON(sqm),null,2)],{type:'application/geo+json'});
+    _dl(URL.createObjectURL(blob),`geotrack_survey_${Date.now()}.geojson`);
+    UI.toast('⬇ GeoJSON exported','ok');
+  }
 
-    /* Status indicator */
-    function setStatus(mode) {
-      const dot = els.sdot, lbl = els.statusLabel;
-      dot.className = 'status-dot';
-      const map = {
-        tracking: ['tracking', 'TRACKING'],
-        closed:   ['closed',   'CLOSED'],
-        stopped:  ['',         'STOPPED'],
-        idle:     ['',         'IDLE'],
-        error:    ['error',    'GPS ERR'],
-      };
-      const [cls, txt] = map[mode] || ['', mode.toUpperCase()];
-      if (cls) dot.classList.add(cls);
-      lbl.textContent = txt;
-    }
+  function _dl(url,fname){
+    const a=document.createElement('a');a.href=url;a.download=fname;a.click();URL.revokeObjectURL(url);
+  }
 
-    /* Button states */
-    function setButtons(tracking) {
-      els.btnStart.disabled = tracking;
-      els.btnStop.disabled  = !tracking;
-    }
+  return {downloadKML,downloadSHP,downloadGeoJSON};
+})();
 
-    /* GPS accuracy strip */
-    function updateAccuracy(acc) {
-      if (acc === null || acc === undefined) {
-        els.accBar.style.width     = '0%';
-        els.accBar.className       = 'acc-bar-fill bad';
-        els.accValue.textContent   = '— m';
-        els.accValue.className     = 'sig-bad';
-        els.accQuality.textContent = 'NO FIX';
-        els.accQuality.className   = 'sig-bad';
-        return;
-      }
-      // Map accuracy 0→20m to bar 100→0% (beyond 20m = 0%)
-      const pct = Math.max(0, Math.min(100, (1 - acc / 20) * 100));
-      els.accBar.style.width = `${pct}%`;
-      els.accValue.textContent = `± ${acc.toFixed(1)} m`;
+/* ══════════════════════════════════════
+ *  TRACKER — GPS state machine
+ * ══════════════════════════════════════ */
+const TRACKER = (() => {
+  let kfLat,kfLng,_sqm=0;
+  const cfg=()=>MODES[S.mode];
 
-      if (acc <= 5) {
-        els.accBar.className     = 'acc-bar-fill good';
-        els.accValue.className   = 'sig-good';
-        els.accQuality.textContent = 'EXCELLENT';
-        els.accQuality.className   = 'sig-good';
-      } else if (acc <= 10) {
-        els.accBar.className     = 'acc-bar-fill medium';
-        els.accValue.className   = 'sig-medium';
-        els.accQuality.textContent = 'GOOD';
-        els.accQuality.className   = 'sig-medium';
-      } else if (acc <= 20) {
-        els.accBar.className     = 'acc-bar-fill bad';
-        els.accValue.className   = 'sig-bad';
-        els.accQuality.textContent = 'FAIR';
-        els.accQuality.className   = 'sig-bad';
-      } else {
-        els.accBar.className     = 'acc-bar-fill bad';
-        els.accValue.className   = 'sig-bad';
-        els.accQuality.textContent = 'POOR';
-        els.accQuality.className   = 'sig-bad';
-      }
-    }
+  function _initK(){const c=cfg();kfLat=KALMAN.create(c.kR,c.kQ);kfLng=KALMAN.create(c.kR,c.kQ)}
 
-    /* Coordinates (7 decimal places = ~1cm precision display) */
-    function updateCoords(lat, lng) {
-      els.coordsVal.textContent = `${lat.toFixed(7)},  ${lng.toFixed(7)}`;
-    }
+  function _onGPS(pos){
+    const rawLat=pos.coords.latitude, rawLng=pos.coords.longitude;
+    const acc=pos.coords.accuracy, ts=pos.timestamp;
+    S.lastAcc=acc;
+    UI.updateAcc(acc);
 
-    /* Metric cards */
-    function updateMetrics(pts, distM) {
-      els.mPts.textContent  = pts;
-      els.mSegs.textContent = Math.max(0, pts - 1);
+    // Median pre-filter: removes impulsive spikes before Kalman
+    const c=cfg();
+    const mLat=MEDIAN.push(rawLat,S.medBufLat,c.medW);
+    const mLng=MEDIAN.push(rawLng,S.medBufLng,c.medW);
+    UI.d('med',`Δ${Math.abs(mLat-rawLat).toFixed(5)}`);
 
-      if (distM < 1000)  els.mDist.textContent = `${distM.toFixed(1)} m`;
-      else               els.mDist.textContent = `${(distM / 1000).toFixed(3)} km`;
+    // Kalman on median-filtered values
+    const kLat=kfLat.update(mLat), kLng=kfLng.update(mLng);
 
-      if (distM > 0) {
-        const s = distM / WALK_SPEED;
-        els.mTime.textContent = s < 60 ? `${Math.ceil(s)} s` : `${Math.ceil(s / 60)} min`;
-        els.mTime.className   = 'mc-value';
-      } else {
-        els.mTime.textContent = '—';
-        els.mTime.className   = 'mc-value dim';
+    UI.updateCoords(kLat,kLng);
+    MAP.moveLive(kLat,kLng,acc);
+    MAP.panTo(kLat,kLng);
+    UI.d('kvar',kfLat.variance.toFixed(5));
+
+    if(!S.tracking||S.closed) return;
+
+    S.rawPts.push({lat:rawLat,lng:rawLng,acc,ts});
+    UI.d('raw',S.rawPts.length);
+
+    const cand={lat:kLat,lng:kLng,acc,ts};
+    const prev=S.filtPts.length?S.filtPts[S.filtPts.length-1]:null;
+    if(!FILTER.accept(cand,prev,c)) return;
+
+    // Gate 4 — spike removal
+    if(S.filtPts.length>=2){
+      const n=S.filtPts.length;
+      const ptA=S.filtPts[n-2],ptB=S.filtPts[n-1];
+      if(!FILTER.keepMid(ptA,ptB,cand,c)){
+        S.filtPts.pop();
+        const dr=GEO.haversine(ptA.lat,ptA.lng,ptB.lat,ptB.lng);
+        const da=GEO.haversine(ptA.lat,ptA.lng,kLat,kLng);
+        S.dist=Math.max(0,S.dist-dr+da);
       }
     }
 
-    /* Area result */
-    function showArea(sqm, confidence) {
-      els.aSqm.textContent  = sqm >= 1000
-        ? sqm.toLocaleString('en-IN', { maximumFractionDigits: 1 })
-        : sqm.toFixed(2);
-      els.aHa.textContent   = (sqm / 10000).toFixed(5);
-      els.aSqkm.textContent = (sqm / 1e6).toFixed(7);
-      els.areaConf.textContent = confidence ? `CONF: ${confidence}` : '';
-      els.areaCard.classList.add('visible');
+    S.accepted++;FILTER.sync();
+    if(S.filtPts.length>0){
+      const l=S.filtPts[S.filtPts.length-1];
+      S.dist+=GEO.haversine(l.lat,l.lng,kLat,kLng);
+    }
+    S.filtPts.push(cand);
+    UI.d('filt',S.filtPts.length);
+
+    if(S.filtPts.length===1){S.startPt=[kLng,kLat];MAP.placeStart(kLat,kLng)}
+
+    _rebuildPath();
+
+    // Loop detection
+    if(S.filtPts.length>=5&&S.startPt){
+      const[sl,sa]=S.startPt;
+      if(GEO.haversine(sa,sl,kLat,kLng)<=c.loop) _close(false);
     }
 
-    function hideArea() { els.areaCard.classList.remove('visible'); }
+    clearTimeout(S._deb);
+    S._deb=setTimeout(()=>{
+      UI.updateMetrics(S.filtPts.length,S.dist);
+      document.getElementById('bu').disabled=S.filtPts.length===0;
+      document.getElementById('bek').disabled=!S.closed;
+      document.getElementById('bes').disabled=!S.closed;
+      document.getElementById('bej').disabled=S.filtPts.length<3;
+    },c.debMs);
+  }
 
-    /* Toast notification */
-    function toast(msg, type = '', ms = 2800) {
-      clearTimeout(_toastTimer);
-      els.toast.textContent = msg;
-      els.toast.className   = `show ${type}`;
-      _toastTimer = setTimeout(() => { els.toast.className = ''; }, ms);
+  function _onErr(e){
+    const m={1:'Location denied.',2:'GPS unavailable.',3:'GPS timed out.'};
+    UI.toast(`⚠ ${m[e.code]||'GPS error.'}`, 'err', 5000);
+    UI.setStatus('error');
+  }
+
+  function _rebuildPath(){
+    const c=cfg();
+    const sm=SMOOTHER.smooth(S.filtPts,c.smoothW);
+    const ex=INTERP.expand(sm,c.interp);
+    S.renderPts=ex.map(p=>[p.lng,p.lat]);
+    MAP.updatePath(S.renderPts);
+  }
+
+  function _close(manual=false){
+    if(S.closed||S.filtPts.length<3) return;
+    S.closed=true;
+    const closed=[...S.renderPts,S.renderPts[0]];
+    MAP.updatePolygon(S.renderPts);
+    try{
+      const poly=turf.polygon([closed]);
+      _sqm=turf.area(poly);
+      const avgAcc=S.filtPts.reduce((s,p)=>s+p.acc,0)/S.filtPts.length;
+      const conf=avgAcc<=5?'HIGH':avgAcc<=10?'MEDIUM':'LOW';
+      const perim=GEO.perimeter(S.filtPts);
+      UI.showArea(_sqm,conf,perim,S.filtPts.length,avgAcc);
+      UI.setStatus('closed');
+      UI.toast(`◈ ${manual?'Closed':'Loop detected'} — ${(_sqm/10000).toFixed(4)} ha`,'ok',5000);
+      // Enable exports
+      document.getElementById('bek').disabled=false;
+      document.getElementById('bes').disabled=false;
+      document.getElementById('bej').disabled=false;
+    }catch(_){UI.toast('⚠ Area calc failed','warn')}
+  }
+
+  function start(){
+    if(S.tracking) return;
+    if(!navigator.geolocation){UI.toast('⚠ Geolocation unsupported','err');return}
+    _initK();
+    S.medBufLat=[];S.medBufLng=[];
+    S.tracking=true;S.closed=false;
+    UI.setStatus('tracking');
+    document.getElementById('bs').disabled=true;
+    document.getElementById('bx').disabled=false;
+    UI.toast('▶ Tracking started','ok');
+    S.watchId=navigator.geolocation.watchPosition(_onGPS,_onErr,{enableHighAccuracy:true,maximumAge:0,timeout:12000});
+  }
+
+  function stop(){
+    if(!S.tracking) return;
+    S.tracking=false;
+    if(S.watchId!==null){navigator.geolocation.clearWatch(S.watchId);S.watchId=null}
+    if(S.filtPts.length>=3&&!S.closed) _close(true);
+    UI.setStatus('stopped');
+    document.getElementById('bs').disabled=false;
+    document.getElementById('bx').disabled=true;
+    UI.toast('■ Stopped','warn');
+    if(S.renderPts.length>1) MAP.fitBounds(S.renderPts);
+    _save();
+  }
+
+  function undo(){
+    if(!S.filtPts.length) return;
+    S.filtPts.pop();if(S.rawPts.length>0) S.rawPts.pop();
+    S.dist=0;
+    for(let i=1;i<S.filtPts.length;i++){const a=S.filtPts[i-1],b=S.filtPts[i];S.dist+=GEO.haversine(a.lat,a.lng,b.lat,b.lng)}
+    if(S.filtPts.length===0){S.startPt=null;S.renderPts=[];MAP.clear()}else _rebuildPath();
+    UI.updateMetrics(S.filtPts.length,S.dist);
+    document.getElementById('bu').disabled=S.filtPts.length===0;
+    UI.toast('↩ Removed','warn',1600);
+  }
+
+  function reset(){
+    if(S.watchId!==null){navigator.geolocation.clearWatch(S.watchId);S.watchId=null}
+    Object.assign(S,{tracking:false,closed:false,watchId:null,rawPts:[],filtPts:[],renderPts:[],startPt:null,dist:0,accepted:0,rejected:0,lastAcc:null,_deb:null,medBufLat:[],medBufLng:[]});
+    _sqm=0;
+    MAP.clear();UI.hideArea();UI.setStatus('idle');
+    document.getElementById('bs').disabled=false;
+    document.getElementById('bx').disabled=true;
+    document.getElementById('bu').disabled=true;
+    document.getElementById('bek').disabled=true;
+    document.getElementById('bes').disabled=true;
+    document.getElementById('bej').disabled=true;
+    UI.updateMetrics(0,0);UI.updateAcc(null);FILTER.sync();
+    document.getElementById('cval').textContent='Waiting for GPS…';
+    UI.toast('⟳ Reset','ok',1400);
+  }
+
+  function setMode(m){
+    S.mode=m;const c=MODES[m];
+    UI.d('mode',c.label);UI.d('acc',`≤${c.accMax}m`);UI.d('scap',`${c.maxSpd}m/s`);UI.d('spi',`${c.spike}°`);
+    UI.toast(`Mode: ${c.label}`,'ok',1600);
+  }
+
+  function exportKML(){if(S.closed&&_sqm>0) EXPORT.downloadKML(_sqm); else UI.toast('⚠ Close path first','warn')}
+  function exportSHP(){if(S.closed&&_sqm>0) EXPORT.downloadSHP(_sqm); else UI.toast('⚠ Close path first','warn')}
+  function exportGeoJSON(){if(S.filtPts.length>=3) EXPORT.downloadGeoJSON(S.closed?_sqm:0); else UI.toast('⚠ Need ≥3 points','warn')}
+
+  function _save(){
+    try{
+      const arr=JSON.parse(localStorage.getItem('gt_v3')||'[]');
+      arr.push({date:new Date().toISOString(),mode:S.mode,dist:S.dist,closed:S.closed,pts:S.filtPts.length});
+      if(arr.length>10) arr.splice(0,arr.length-10);
+      localStorage.setItem('gt_v3',JSON.stringify(arr));
+    }catch(_){}
+  }
+
+  return {start,stop,undo,reset,setMode,exportKML,exportSHP,exportGeoJSON};
+})();
+
+/* ══════════════════════════════════════
+ *  UI — DOM only, no logic
+ * ══════════════════════════════════════ */
+const UI = (() => {
+  let _tt=null;
+
+  function setStatus(mode){
+    const dot=document.getElementById('sdot'),lbl=document.getElementById('slabel');
+    dot.className='sdot';
+    const m={tracking:['tracking','TRACKING'],closed:['closed','CLOSED'],stopped:['','STOPPED'],idle:['','IDLE'],error:['error','ERR']};
+    const[cls,txt]=m[mode]||['',mode.toUpperCase()];
+    if(cls)dot.classList.add(cls);lbl.textContent=txt;
+  }
+
+  function updateAcc(acc){
+    const bar=document.getElementById('acc-bar'),val=document.getElementById('acc-val'),q=document.getElementById('acc-q');
+    if(acc===null||acc===undefined){
+      bar.style.width='0%';bar.className='acc-bf bad';
+      val.textContent='— m';val.className='sb';q.textContent='NO FIX';q.className='sb';return;
     }
+    const pct=Math.max(0,Math.min(100,(1-acc/20)*100));
+    bar.style.width=`${pct}%`;
+    val.textContent=`± ${acc.toFixed(1)} m`;
+    if(acc<=5){bar.className='acc-bf good';val.className='sg';q.textContent='EXCELLENT';q.className='sg'}
+    else if(acc<=10){bar.className='acc-bf med';val.className='sm';q.textContent='GOOD';q.className='sm'}
+    else if(acc<=20){bar.className='acc-bf bad';val.className='sb';q.textContent='FAIR';q.className='sb'}
+    else{bar.className='acc-bf bad';val.className='sb';q.textContent='POOR';q.className='sb'}
+  }
 
-    function hidePermOverlay() { els.permOverlay.classList.add('hidden'); }
+  function updateCoords(lat,lng){document.getElementById('cval').textContent=`${lat.toFixed(7)},  ${lng.toFixed(7)}`}
 
-    /* Debug panel helper — write a single key/value */
-    const _dbgIds = {
-      raw: 'dbg-raw', filtered: 'dbg-filtered', smoothed: 'dbg-smoothed',
-      kvar: 'dbg-kvar', speed: 'dbg-speed', angle: 'dbg-angle',
-      mode: 'dbg-mode', accfilter: 'dbg-accfilter', spdlimit: 'dbg-spdlimit', spikeangle: 'dbg-spikeangle',
-    };
-    function dbg(key, val) {
-      const el = document.getElementById(_dbgIds[key]);
-      if (el) el.textContent = val;
+  function updateMetrics(pts,d){
+    document.getElementById('m-pts').textContent=pts;
+    document.getElementById('m-seg').textContent=Math.max(0,pts-1);
+    document.getElementById('m-dst').textContent=d<1000?`${d.toFixed(1)} m`:`${(d/1000).toFixed(3)} km`;
+    const t=document.getElementById('m-time');
+    if(d>0){const s=d/WALK;t.textContent=s<60?`${Math.ceil(s)}s`:`${Math.ceil(s/60)}min`;t.className='mc-v'}
+    else{t.textContent='—';t.className='mc-v dim'}
+  }
+
+  function showArea(sqm,conf,perim,pts,avgAcc){
+    const ha=(sqm/10000), sqkm=(sqm/1e6);
+    // Hectares
+    document.getElementById('a-ha').textContent = ha>=0.001?ha.toFixed(5):(ha*10000).toFixed(2)+'×10⁻⁴';
+    // Sq metres
+    document.getElementById('a-sqm').textContent = sqm>=1000?sqm.toLocaleString('en-IN',{maximumFractionDigits:1}):sqm.toFixed(2);
+    // Sq km
+    document.getElementById('a-sqkm').textContent = sqkm.toFixed(7);
+    document.getElementById('a-conf').textContent=conf?`CONF: ${conf}`:'';
+    // Perimeter stats
+    document.getElementById('p-perim').textContent=perim.toFixed(1);
+    document.getElementById('p-pts').textContent=pts;
+    document.getElementById('p-acc').textContent=`${avgAcc.toFixed(1)}m`;
+    document.getElementById('area-card').classList.add('vis');
+  }
+
+  function hideArea(){document.getElementById('area-card').classList.remove('vis')}
+
+  function toast(msg,type='',ms=2600){
+    clearTimeout(_tt);
+    const el=document.getElementById('toast');
+    el.textContent=msg;el.className=`show ${type}`;
+    _tt=setTimeout(()=>{el.className=''},ms);
+  }
+
+  // Debug shorthand
+  const _dk={raw:'d-raw',filt:'d-filt',kvar:'d-kvar',spd:'d-spd',ang:'d-ang',med:'d-med',mode:'d-mode',acc:'d-acc',scap:'d-scap',spi:'d-spi'};
+  function d(k,v){const e=document.getElementById(_dk[k]);if(e)e.textContent=v}
+
+  return {setStatus,updateAcc,updateCoords,updateMetrics,showArea,hideArea,toast,d};
+})();
+
+/* ══════════════════════════════════════
+ *  APP — bootstrap & wiring
+ * ══════════════════════════════════════ */
+const APP=(() => {
+  function _wire(){
+    document.getElementById('bs').addEventListener('click',()=>TRACKER.start());
+    document.getElementById('bx').addEventListener('click',()=>TRACKER.stop());
+    document.getElementById('bu').addEventListener('click',()=>TRACKER.undo());
+    document.getElementById('br').addEventListener('click',()=>TRACKER.reset());
+    document.getElementById('bek').addEventListener('click',()=>TRACKER.exportKML());
+    document.getElementById('bes').addEventListener('click',()=>TRACKER.exportSHP());
+    document.getElementById('bej').addEventListener('click',()=>TRACKER.exportGeoJSON());
+
+    // Mode toggle
+    document.getElementById('mode-n').addEventListener('click',()=>{
+      if(S.mode==='normal') return;
+      document.getElementById('mode-n').classList.add('active');
+      document.getElementById('mode-h').classList.remove('active');
+      TRACKER.setMode('normal');
+    });
+    document.getElementById('mode-h').addEventListener('click',()=>{
+      if(S.mode==='hiprec') return;
+      document.getElementById('mode-h').classList.add('active');
+      document.getElementById('mode-n').classList.remove('active');
+      TRACKER.setMode('hiprec');
+    });
+
+    // Debug
+    const dbt=document.getElementById('dbt'),dbp=document.getElementById('dbp');
+    dbt.addEventListener('click',()=>dbp.classList.toggle('open'));
+  }
+
+  function _initMap(lat,lng){
+    MAP.init(lat,lng);
+    document.getElementById('perm').classList.add('hidden');
+    UI.setStatus('idle');
+    TRACKER.setMode(S.mode);
+    _wire();
+  }
+
+  function _getGPS(){
+    if(!navigator.geolocation){_initMap(28.6139,77.2090);UI.toast('⚠ No geolocation','err');return}
+    navigator.geolocation.getCurrentPosition(
+      pos=>{_initMap(pos.coords.latitude,pos.coords.longitude);UI.toast('📡 GPS acquired','ok',2000)},
+      ()=>{_initMap(28.6139,77.2090);UI.toast('📍 Default: New Delhi','warn',3000)},
+      {enableHighAccuracy:true,timeout:12000,maximumAge:30000}
+    );
+  }
+
+  function boot(){
+    document.getElementById('btn-grant').addEventListener('click',()=>{document.getElementById('perm').classList.add('hidden');_getGPS()});
+    document.getElementById('btn-skip').addEventListener('click',()=>{document.getElementById('perm').classList.add('hidden');_initMap(28.6139,77.2090);UI.toast('📍 Default: New Delhi','warn',3000)});
+    if(navigator.permissions){
+      navigator.permissions.query({name:'geolocation'})
+        .then(r=>{if(r.state==='granted'){document.getElementById('perm').classList.add('hidden');_getGPS()}})
+        .catch(()=>{});
     }
+  }
+  return {boot};
+})();
 
-    return { els, setStatus, setButtons, updateAccuracy, updateCoords, updateMetrics, showArea, hideArea, toast, hidePermOverlay, dbg };
-  })();
-
-  /* ──────────────────────────────────────────────────────────────
-   *  APP  —  bootstrap, event wiring, permission flow
-   * ────────────────────────────────────────────────────────────── */
-  const APP = (() => {
-
-    function initMap(lat, lng) {
-      MAP.init(lat, lng);
-      UI.hidePermOverlay();
-      UI.setStatus('idle');
-      UI.setButtons(false);
-      _wire();
-      TRACKER.setMode(STATE.mode);   // sync debug panel with default mode
-    }
-
-    function _wire() {
-      const e = UI.els;
-
-      e.btnStart.addEventListener('click',       () => TRACKER.start());
-      e.btnStop.addEventListener('click',        () => TRACKER.stop());
-      e.btnUndo.addEventListener('click',        () => TRACKER.undo());
-      e.btnReset.addEventListener('click',       () => TRACKER.reset());
-      e.btnExportRaw.addEventListener('click',   () => TRACKER.exportGeoJSON(true));
-      e.btnExportClean.addEventListener('click', () => TRACKER.exportGeoJSON(false));
-
-      /* Mode toggle */
-      e.modeNormal.addEventListener('click', () => {
-        if (STATE.mode === 'normal') return;
-        e.modeNormal.classList.add('active');    e.modeNormal.setAttribute('aria-pressed', 'true');
-        e.modeHi.classList.remove('active');     e.modeHi.setAttribute('aria-pressed', 'false');
-        TRACKER.setMode('normal');
-      });
-      e.modeHi.addEventListener('click', () => {
-        if (STATE.mode === 'hiprec') return;
-        e.modeHi.classList.add('active');        e.modeHi.setAttribute('aria-pressed', 'true');
-        e.modeNormal.classList.remove('active'); e.modeNormal.setAttribute('aria-pressed', 'false');
-        TRACKER.setMode('hiprec');
-      });
-
-      /* Debug panel toggle */
-      const dbgBtn   = document.getElementById('debug-toggle');
-      const dbgPanel = document.getElementById('debug-panel');
-      dbgBtn.addEventListener('click', () => {
-        const open = dbgPanel.classList.toggle('open');
-        dbgBtn.setAttribute('aria-expanded', String(open));
-      });
-    }
-
-    function _getLocation() {
-      if (!navigator.geolocation) {
-        initMap(28.6139, 77.2090);
-        UI.toast('⚠ Geolocation unsupported — default location', 'err');
-        return;
-      }
-      navigator.geolocation.getCurrentPosition(
-        pos  => { initMap(pos.coords.latitude, pos.coords.longitude); UI.toast('📡 GPS lock acquired', 'ok', 2200); },
-        ()   => { initMap(28.6139, 77.2090); UI.toast('📍 Default: New Delhi', 'warn', 3000); },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
-      );
-    }
-
-    function boot() {
-      document.getElementById('btn-grant').addEventListener('click', () => { UI.hidePermOverlay(); _getLocation(); });
-      document.getElementById('btn-skip').addEventListener('click',  () => { UI.hidePermOverlay(); initMap(28.6139, 77.2090); UI.toast('📍 Default: New Delhi', 'warn', 3000); });
-
-      // Auto-bypass permission overlay if GPS already granted
-      if (navigator.permissions) {
-        navigator.permissions.query({ name: 'geolocation' })
-          .then(r => { if (r.state === 'granted') { UI.hidePermOverlay(); _getLocation(); } })
-          .catch(() => {});
-      }
-    }
-
-    return { boot };
-  })();
-
-  APP.boot();
-
-})(); // end GeoTrackPro IIFE
+APP.boot();
+})();
 </script>
 </body>
 </html>
